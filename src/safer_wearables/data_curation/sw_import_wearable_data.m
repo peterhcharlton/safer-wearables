@@ -97,12 +97,10 @@ up.paths.raw.pulseonarr_web_folder = [up.paths.raw.sw_transfers_folder, 'PulseOn
 up.paths.raw.bittium_folder = [up.paths.raw.sw_transfers_folder, 'BittiumFaros_data_transfers/'];
 up.paths.raw.pulseonarr_signals_folder = [up.paths.raw.sw_transfers_folder, 'PulseOnArr_data_transfers/'];
 up.paths.raw.pulseonohr_signals_folder = [up.paths.raw.sw_transfers_folder, 'PulseOnOHR_data_transfers/'];
-% - anon dataset
-up.paths.raw.anon_dataset = '/Users/petercharlton/Library/CloudStorage/OneDrive-UniversityofCambridge/confidential_docs/safer_wearables/anon_dataset/safer_wearables_metadata.csv';
 % - extracted qualtrics data
-up.paths.raw.combined_qualtrics = '/Users/petercharlton/Library/CloudStorage/OneDrive-UniversityofCambridge/confidential_docs/safer_wearables/qualtrics_exports/combined_SAFER_Wearables.csv';
+up.paths.raw.combined_qualtrics = '/Users/petercharlton/Library/CloudStorage/OneDrive-UniversityofCambridge/confidential_docs/safer_wearables/qualtrics_exports/sw_combined.csv';
 % - link key
-up.paths.raw.link = '/Users/petercharlton/Library/CloudStorage/OneDrive-UniversityofCambridge/confidential_docs/safer_wearables/safer_wearables_links.csv';
+up.paths.raw.link = '/Users/petercharlton/Library/CloudStorage/OneDrive-UniversityofCambridge/confidential_docs/safer_wearables/sw_links.csv';
 % - curated datasets
 up.curated.root_folder = '/Users/petercharlton/Library/CloudStorage/OneDrive-UniversityofCambridge/confidential_docs/safer_wearables/anon_dataset/';
 up.curated.public_folder = [up.curated.root_folder, 'signals_public/'];

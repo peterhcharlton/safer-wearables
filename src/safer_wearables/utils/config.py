@@ -4,9 +4,9 @@ import os
 ROOT_FOLDER = '/Users/petercharlton/Library/CloudStorage/OneDrive-UniversityofCambridge/confidential_docs/safer_wearables/'
 
 # Filenames
-FILENAME_COMBINED_CSV = 'combined_SAFER_Wearables.csv'
-FILENAME_METADATA = 'safer_wearables_metadata.csv'
-FILENAME_LINKS = 'safer_wearables_links.csv'
+FILENAME_COMBINED_CSV = 'sw_combined.csv'
+FILENAME_METADATA = 'sw_metadata.csv'
+FILENAME_LINKS = 'sw_links.csv'
 
 # Derived folder paths
 QUALTRICS_EXPORT_FOLDER = os.path.join(ROOT_FOLDER, 'qualtrics_exports')
@@ -21,7 +21,7 @@ def get_combined_csv_path():
     """Get the full path to the combined CSV file."""
     return FILEPATH_COMBINED_CSV
 
-def get_safer_wearables_metadata_path():
+def get_metadata_path():
     """Get the full path to the safer wearables metadata CSV file."""
     return FILEPATH_METADATA
 
@@ -29,10 +29,14 @@ def get_qualtrics_export_folder():
     """Get the path to the Qualtrics export folder."""
     return QUALTRICS_EXPORT_FOLDER
 
-def get_safer_wearables_links_path():
+def get_links_path():
     """Get the full path to the safer wearables links CSV file."""
     return FILEPATH_LINKS
 
 def get_metadata_filename():
     """Get the filename for the metadata."""
     return FILENAME_METADATA
+
+def get_combined_filename():
+    """Get the filename for the combined qualtrics exports."""
+    return FILENAME_COMBINED_CSV
