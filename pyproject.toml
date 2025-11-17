@@ -1,0 +1,26 @@
+[build-system]
+requires = ["hatchling >= 1.26"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/safer_wearables"]
+
+[project]
+name = "safer_wearables"
+version = "0.0.1"
+authors = [
+  { name="Peter H Charlton", email="pete@oxon.org" },
+]
+description = "Resources for the SAFER Wearables Study"
+readme = "README.md"
+requires-python = ">=3.9"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+]
+license = "MIT"
+license-files = ["LICEN[CS]E*"]
+
+[project.urls]
+Homepage = "https://peterhcharlton.github.io/project/safer-wearables/"
+Issues = "https://github.com/peterhcharlton/safer-wearables/issues"
