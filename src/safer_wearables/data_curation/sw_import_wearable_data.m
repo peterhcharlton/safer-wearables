@@ -34,7 +34,7 @@ for curr_comb_qualtrics_row = 1 : (length(comb_qualtrics.studyID)-98) % CHANGE
     subj_details = extract_subject_details(comb_qualtrics, curr_comb_qualtrics_row, link_key);
     
     %% Extract PulseOn Arr data (web)
-    do_this = 0;
+    do_this = 1;
     if do_this
         sw_additional_metadata = extract_pulseon_arr_web_data(subj_details, sw_counter, sw_additional_metadata, up);
     end
@@ -74,7 +74,7 @@ fprintf('\n - Setting up universal parameters')
 
 %% Paths
 % - raw data
-use_external_hd = true;
+use_external_hd = false;
 if use_external_hd
     up.paths.raw.sw_transfers_folder = '/Volumes/T7/SAFER_Wearables_raw_data/';
 else
@@ -150,11 +150,11 @@ extracted_data = load(matlab_filepath);
 
 %% Collate metadata
 fprintf('\n   - Collating metadata')
+% - store metadata
 vars = fieldnames(extracted_data.chestpatch_chars);
 for var_no = 1 : length(vars)
     eval(['sw_metadata.' vars{var_no} '(sw_counter) = extracted_data.chestpatch_chars.' vars{var_no} ';'])
 end
-% add in metadata about whether accel signals are present...
 
 %% output data files
 % - start with one file per original EDF file
@@ -187,6 +187,10 @@ bittium_edf_path = [bittium_edf(file_no).folder, filesep, bittium_edf(file_no).n
 fprintf('\n     - Importing from raw Bittium EDF file')
 data = edfread(bittium_edf_path, 'DataRecordOutputType', 'vector', 'TimeOutputType','datetime', 'SelectedSignals',["ECG", "Accelerometer_X", "Accelerometer_Y", "Accelerometer_Z"]);
 
+% check that each record is one second in duration
+if data.Properties.SampleRate ~= 1
+    error('The code below assumes the EDF DataRecordDuration is 1 sec')
+end
 % convert to table and rename variables
 fprintf('\n     - Re-formatting data')
 T = timetable2table(data);
@@ -779,6 +783,23 @@ bittium_data.chars.chestpatch_start_time = bittium_data.chestpatch_t_start;
 bittium_data.chars.chestpatch_end_time = bittium_data.chestpatch_t_end;
 bittium_data.chars.chestpatch_durn_monitoring = bittium_data.chars.chestpatch_end_time - bittium_data.chars.chestpatch_start_time;
 
+% Whether each signal available
+fields = fieldnames(bittium_data);
+if contains(fields, 'ECG')
+    bittium_data.chars.ecg_recorded = true;
+else
+    bittium_data.chars.ecg_recorded = false;
+end
+if contains(fields, 'ACCx')
+    bittium_data.chars.acc_recorded = true;
+else
+    bittium_data.chars.acc_recorded = false;
+end
+
+% Sampling freqs
+bittium_data.chars.acc_fs = bittium_data.acc_fs;
+bittium_data.chars.ecg_fs = bittium_data.ecg_fs;
+
 end
 
 function output_pulseon_arr_web_data_files(extracted_data, sw_id, up)
@@ -808,30 +829,49 @@ export_wibis(extracted_data, sw_id, up);
 fprintf('\n   - Outputting wrist IBI analysis')
 export_wibi_analysis(extracted_data, sw_id, up);
 
-
-
-
 end
 
 function output_bittium_data_files(extracted_data, sw_id, up)
 
-fprintf('\n   - Outputting data files')
+fprintf('\n   - Outputting Bittium Faros signal files')
 
-
-%% Generate filepaths
-device_signal_folder = 'chestSIGS';
+%% Save chest ECG to WFDB format
+% - Generate folder outpaths
+device_signal_folder = 'chestECG';
 [public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);  % subject folders
-
-%% Save to WFDB format
-
+outpaths = {public_outpath, private_outpath};
+% - extract ECG signal
 raw_ecg = extracted_data.chestpatch_ecg;
 fs = extracted_data.chestpatch_ecg_fs;
+% - create filename
 secs_since_start = extracted_data.chestpatch_chars.chestpatch_start_time;
-% save public ECG signal
+filename = ['sw_', sprintf('%03d', sw_id), '_chestECG_' sprintf('%07d', floor(secs_since_start))];
+% - save ECG signal
 info_str = '';
-cd(public_outpath);
-filepath = ['sw_', sprintf('%03d', sw_id), '_chestSIGS_' sprintf('%07d', floor(secs_since_start))];
-mat2wfdb(raw_ecg, filepath, fs, [], 'unknown', info_str, [], {'Chest ECG'}); %, 'first_time', curr_ecg.t);
+for outpath = outpaths
+    cd(outpath{1});
+    mat2wfdb(raw_ecg, filename, fs, [], 'unknown', info_str, [], {'Chest ECG'});
+end
+
+%% Save chest ACC to WFDB format
+% - Generate folder outpaths
+device_signal_folder = 'chestACC';
+[public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);  % subject folders
+outpaths = {public_outpath, private_outpath};
+% - extract ACC signals
+signal_matrix = [extracted_data.chestpatch_acc_x, ...
+    extracted_data.chestpatch_acc_y, ...
+    extracted_data.chestpatch_acc_z];
+fs = extracted_data.chestpatch_acc_fs;
+% - create filename
+secs_since_start = extracted_data.chestpatch_chars.chestpatch_start_time;
+filename = ['sw_', sprintf('%03d', sw_id), '_chestACC_' sprintf('%07d', floor(secs_since_start))];
+% - save ECG signal
+info_str = '';
+for outpath = outpaths
+    cd(outpath{1});
+    mat2wfdb(signal_matrix, filename, fs, [], 'unknown', info_str, [], {'Chest ACCx', 'Chest ACCy', 'Chest ACCz'});
+end
 
 end
 
@@ -877,7 +917,6 @@ end
 fprintf('\n     - CSV files of IBIs saved: %s\n', filename);
 
 end
-
 
 function export_wecgs(extracted_data, sw_id, up)
 
