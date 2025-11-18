@@ -149,13 +149,9 @@ if extract_from_raw_files
     extract_from_raw_bittium_files(subj_details, matlab_filepath, up);
 end
 
-%% Load extracted data from matlab file
-fprintf('\n   - Loading from Matlab file')
-extracted_data = load(matlab_filepath);
-
 %% output data files
 % - start with one file per original EDF file
-output_bittium_data_files(extracted_data, subj_details.sw_id, up);
+output_bittium_data_files(matlab_filepath, subj_details.sw_id, up);
 
 end
 
@@ -176,19 +172,21 @@ curr_bittium_folder_path = [up.paths.raw.bittium_folder, num2str(subj_details.cu
 
 % identify bittium edf file (assuming the files are not in a subfolder)
 bittium_edf = identify_bittium_edfs_in_folder(curr_bittium_folder_path);
-% - search within subfolders if not found
-if isempty(bittium_edf)
-    subfolders = dir(curr_bittium_folder_path);
-    subfolders = subfolders([subfolders.isdir] & ~startsWith({subfolders.name}, '.'));
-    for subfolder_no = 1 : length(subfolders)
-        curr_subfolder = [subfolders(subfolder_no).folder, filesep, subfolders(subfolder_no).name, filesep];
-        curr_edf_files = identify_bittium_edfs_in_folder(curr_subfolder);
-        if ~isempty(curr_edf_files)
-            bittium_edf = [bittium_edf; curr_edf_files]; 
-        end
+% - search within subfolders too
+subfolders = dir(curr_bittium_folder_path);
+subfolders = subfolders([subfolders.isdir] & ~startsWith({subfolders.name}, '.'));
+for subfolder_no = 1 : length(subfolders)
+    curr_subfolder = [subfolders(subfolder_no).folder, filesep, subfolders(subfolder_no).name, filesep];
+    curr_edf_files = identify_bittium_edfs_in_folder(curr_subfolder);
+    if ~isempty(curr_edf_files)
+        bittium_edf = [bittium_edf; curr_edf_files];
     end
 end
 
+% check whether there are multiple files
+if length(bittium_edf) > 1
+    error('havent accounted for multiple EDFs')
+end
 
 file_no = 1;
 % - construct filepath
@@ -263,7 +261,6 @@ for i = 1:numel(bittium_edf)
     end
 end
 bittium_edf = bittium_edf(is_valid_entry);
-
 
 if length(bittium_edf) > 1
     error('Need to add functionality for multiple EDFs')
@@ -826,28 +823,41 @@ fprintf('\n - Outputting data files')
 % - send participant-level ECG metadata to SAFER Wearables metadata
 
 % - ECG files
-fprintf('\n   - Outputting wrist ECGs')
 export_wecgs(extracted_data, sw_id, up);
 
 % - IBI files
-fprintf('\n   - Outputting wrist IBIs')
 export_wibis(extracted_data, sw_id, up);
 
 % - IBI analysis files
-fprintf('\n   - Outputting wrist IBI analysis')
 export_wibi_analysis(extracted_data, sw_id, up);
 
 end
 
-function output_bittium_data_files(extracted_data, sw_id, up)
+function output_bittium_data_files(matlab_filepath, sw_id, up)
 
-fprintf('\n   - Outputting Bittium Faros signal files')
-
-%% Save chest ECG to WFDB format
+%% Check whether bittium files have already been outputted in WFDB format
 % - Generate folder outpaths
 device_signal_folder = 'chestECG';
 [public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);  % subject folders
 outpaths = {public_outpath, private_outpath};
+% - check whether either of these folders are empty
+public_files = dir([public_outpath, '*.hea']);
+private_files = dir([private_outpath, '*.hea']);
+if (length(public_files) > 0) && (length(private_files) > 0) && ~up.redo_extraction
+    % skip as this has been done already
+    fprintf('\n   - Already outputted bittium files')
+    return
+end
+
+%% Load extracted data from matlab file
+fprintf('\n   - Loading from Matlab file')
+extracted_data = load(matlab_filepath);
+
+
+
+fprintf('\n   - Outputting Bittium Faros signal files')
+
+%% Save chest ECG to WFDB format
 % - extract ECG signal
 raw_ecg = extracted_data.chestpatch_ecg;
 fs = extracted_data.chestpatch_chars.ecg_fs;
@@ -912,16 +922,30 @@ function export_wibi_analysis(data, sw_id, up)
 
 % Export wrist IBI analysis to a CSV annotation file
 
+% Generate save folders
+device_signal_folder = 'wristmonitorIBI';
+[public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);
+
+% Generate save filename
+filename = sprintf('sw_%03d_wristmonitorIBIanalysis.csv', sw_id);
+
+% skip if already done
+already_done = true;
+if ~exist(fullfile(private_outpath, filename), 'file')
+    already_done = false;
+end
+if already_done && ~up.redo_extraction
+    fprintf('\n   - Already outputted wrist IBI analysis')
+    return
+end
+
+fprintf('\n   - Outputting wrist IBI analysis')
+
 % Obtain IBIs
 T = table(seconds(data.wristmonitor_ibi_analysis.t_start), seconds(data.wristmonitor_ibi_analysis.t_end), data.wristmonitor_ibi_analysis.ibi_class, ...
     'VariableNames', {'Start Time (s)', 'End Time (s)', 'IBI class'}); % Create a table
 
-% Generate filename
-filename = sprintf('sw_%03d_wristmonitorIBIanalysis.csv', sw_id);
-
 % Write CSV file to both public and private datasets
-device_signal_folder = 'wristmonitorIBI';
-[public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);
 writetable(T, fullfile(private_outpath, filename));
 
 fprintf('\n     - CSV files of IBI analysis saved: %s\n', filename);
@@ -932,17 +956,33 @@ function export_wibis(data, sw_id, up)
 
 % Export wrist IBIs to a CSV annotation file
 
+% Generate save folders
+device_signal_folder = 'wristmonitorIBI';
+[public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);
+paths = {public_outpath, private_outpath};
+
+% Generate save filename
+filename = sprintf('sw_%03d_wristmonitorIBI.csv', sw_id);
+
+% skip if already done
+already_done = true;
+for path_no = 1:length(paths)
+    if ~exist(fullfile(paths{path_no}, filename), 'file')
+        already_done = false;
+    end
+end
+if already_done && ~up.redo_extraction
+    fprintf('\n   - Already outputted wrist IBIs')
+    return
+end
+
+fprintf('\n   - Outputting wrist IBIs')
+
 % Obtain IBIs
 T = table(seconds(data.wristmonitor_ibis.t), data.wristmonitor_ibis.v, ...
     'VariableNames', {'Time (s)', 'IBI (ms)'}); % Create a table
 
-% Generate filename
-filename = sprintf('sw_%03d_wristmonitorIBI.csv', sw_id);
-
 % Write CSV file to both public and private datasets
-device_signal_folder = 'wristmonitorIBI';
-[public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);
-paths = {public_outpath, private_outpath};
 for path_no = 1:length(paths)
     writetable(T, fullfile(paths{path_no}, filename));
 end
@@ -964,6 +1004,16 @@ wecg_metadata_private = table;
 
 device_signal_folder = 'wristmonitorECG';
 [public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);
+
+public_files = dir([public_outpath, '*.hea']);
+private_files = dir([private_outpath, '*.hea']);
+if (length(public_files) > 0) && (length(private_files) > 0) && ~up.redo_extraction
+    % skip as this has been done already
+    fprintf('\n   - Already outputted wrist ECGs')
+    return
+end
+
+fprintf('\n   - Outputting wrist ECGs')
 
 public_ecg_counter = 0;
 if ~isempty(fieldnames(extracted_data.wristmonitor_ecg))
