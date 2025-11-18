@@ -173,8 +173,22 @@ if isempty(subj_details.curr_bittium_folder) || isnan(subj_details.curr_bittium_
     return
 end
 curr_bittium_folder_path = [up.paths.raw.bittium_folder, num2str(subj_details.curr_bittium_folder), filesep];
-% identify bittium edf file
+
+% identify bittium edf file (assuming the files are not in a subfolder)
 bittium_edf = identify_bittium_edfs_in_folder(curr_bittium_folder_path);
+% - search within subfolders if not found
+if isempty(bittium_edf)
+    subfolders = dir(curr_bittium_folder_path);
+    subfolders = subfolders([subfolders.isdir] & ~startsWith({subfolders.name}, '.'));
+    for subfolder_no = 1 : length(subfolders)
+        curr_subfolder = [subfolders(subfolder_no).folder, filesep, subfolders(subfolder_no).name, filesep];
+        curr_edf_files = identify_bittium_edfs_in_folder(curr_subfolder);
+        if ~isempty(curr_edf_files)
+            bittium_edf = [bittium_edf; curr_edf_files]; 
+        end
+    end
+end
+
 
 file_no = 1;
 % - construct filepath
