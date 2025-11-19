@@ -32,7 +32,7 @@ for curr_comb_qualtrics_row = 1 : length(comb_qualtrics.studyID)
     subj_details = extract_subject_details(comb_qualtrics, curr_comb_qualtrics_row, link_key);
     
     %% Extract PulseOn Arr data (web)
-    do_this = 1;
+    do_this = 0;
     if do_this
         extract_pulseon_arr_web_data(subj_details, up);
     end
@@ -192,9 +192,12 @@ file_no = 1;
 % - construct filepath
 bittium_edf_path = [bittium_edf(file_no).folder, filesep, bittium_edf(file_no).name];
 
+% - check which signals are present in the file
+signals_present = check_signals_in_bittium_faros_file(bittium_edf_path);
+
 % import data from bittium edf
 fprintf('\n     - Importing from raw Bittium EDF file')
-data = edfread(bittium_edf_path, 'DataRecordOutputType', 'vector', 'TimeOutputType','datetime', 'SelectedSignals',["ECG", "Accelerometer_X", "Accelerometer_Y", "Accelerometer_Z"]);
+data = edfread(bittium_edf_path, 'DataRecordOutputType', 'vector', 'TimeOutputType','datetime', 'SelectedSignals',signals_present.array);
 
 % check that each record is one second in duration
 if data.Properties.SampleRate ~= 1
@@ -220,8 +223,12 @@ T.t = seconds(T.t);
 fprintf('\n     - Concatenating signals')
 T2.chestpatch_t_start = T.t(1);
 T2.chestpatch_t_end = T.t(end)+1;
-T2.ecg_fs = length(T.ECG{1}); % based on the assumption that the EDF 'DataRecordDuration' is 1 sec
-T2.acc_fs = length(T.Accelerometer_X{1});
+if signals_present.ecg
+    T2.ecg_fs = length(T.ECG{1}); % based on the assumption that the EDF 'DataRecordDuration' is 1 sec
+end
+if signals_present.accel
+    T2.acc_fs = length(T.Accelerometer_X{1});
+end
 sig_names = T.Properties.VariableNames; sig_names(strcmp(sig_names, 't')) = [];
 for sig_no = 1 : length(sig_names)
     curr_sig_name = sig_names{sig_no};
@@ -230,8 +237,19 @@ end
 
 % rename variables
 fprintf('\n     - Renaming variables')
-old_names = {'ECG', 'Accelerometer_X', 'Accelerometer_Y', 'Accelerometer_Z'};
-new_names = {'ecg', 'acc_x', 'acc_y', 'acc_z'};
+old_names = {};
+new_names = {};
+% - Append ECG names if present
+if signals_present.ecg
+    old_names = [old_names; {'ECG'}];
+    new_names = [new_names; {'ecg'}];
+end
+% - Append Accelerometer names if present
+if signals_present.accel
+    old_names = [old_names; {'Accelerometer_X', 'Accelerometer_Y', 'Accelerometer_Z'}'];
+    new_names = [new_names; {'acc_x', 'acc_y', 'acc_z'}'];
+end
+% - Rename
 for field_no = 1 : length(old_names)
     eval(['T2.' new_names{field_no} ' = T2.' old_names{field_no} ';'])
 end
@@ -264,6 +282,31 @@ bittium_edf = bittium_edf(is_valid_entry);
 
 if length(bittium_edf) > 1
     error('Need to add functionality for multiple EDFs')
+end
+
+end
+
+function signals_present = check_signals_in_bittium_faros_file(bittium_edf_path)
+
+% Open the file for reading ('r')
+[fid, message] = fopen(bittium_edf_path, 'r');
+
+% fgetl reads the next line of the file, discarding the newline character
+line = lower(fgetl(fid));
+
+% Close the file (crucial step!)
+fclose(fid);
+
+signals_present = [];
+signals_present.ecg = false;
+if contains(line, 'ecg')
+    signals_present.ecg = true;
+    signals_present.array = ["ECG"];
+end
+signals_present.accel = false;
+if contains(line, 'accel')
+    signals_present.accel = true;
+    signals_present.array = [signals_present.array, "Accelerometer_X", "Accelerometer_Y", "Accelerometer_Z"];
 end
 
 end
@@ -787,29 +830,26 @@ bittium_data.chars.chestpatch_durn_monitoring = bittium_data.chars.chestpatch_en
 
 % Whether each signal available
 fields = fieldnames(bittium_data);
-if contains(fields, 'ecg')
+if sum(strcmp(fields, 'ecg'))
     bittium_data.chars.ecg_recorded = true;
+    bittium_data.chars.ecg_fs = bittium_data.ecg_fs;
+    bittium_data = rmfield(bittium_data, {'ecg_fs', 'chestpatch_t_end', 'chestpatch_t_start'});
 else
     bittium_data.chars.ecg_recorded = false;
 end
-if contains(fields, 'acc_x')
+if sum(strcmp(fields, 'acc_x'))
     bittium_data.chars.acc_recorded = true;
+    bittium_data.chars.acc_fs = bittium_data.acc_fs;
+    bittium_data = rmfield(bittium_data, 'acc_fs');
 else
     bittium_data.chars.acc_recorded = false;
 end
-
-% Sampling freqs
-bittium_data.chars.acc_fs = bittium_data.acc_fs;
-bittium_data.chars.ecg_fs = bittium_data.ecg_fs;
-
-% remove fields that are now stored in chars:
-bittium_data = rmfield(bittium_data, {'acc_fs', 'ecg_fs', 'chestpatch_t_end', 'chestpatch_t_start'});
 
 end
 
 function output_pulseon_arr_web_data_files(extracted_data, sw_id, up)
 
-fprintf('\n - Outputting data files')
+fprintf('\n   - Outputting PulseOn Arr web data files')
 
 % This currently outputs:
 % - ECG files (including raw signal and filtered signal)
@@ -858,62 +898,66 @@ extracted_data = load(matlab_filepath);
 fprintf('\n   - Outputting Bittium Faros signal files')
 
 %% Save chest ECG to WFDB format
-% - extract ECG signal
-raw_ecg = extracted_data.chestpatch_ecg;
-fs = extracted_data.chestpatch_chars.ecg_fs;
-% - create filename
-secs_since_start = extracted_data.chestpatch_chars.chestpatch_start_time;
-filename = ['sw_', sprintf('%03d', sw_id), '_chestECG_' sprintf('%07d', floor(secs_since_start))];
-% - save ECG signal
-info_str = '';
-for outpath = outpaths
-    % change current directory to folder in which to save file
-    cd(outpath{1});
+if extracted_data.chestpatch_chars.ecg_recorded
+    % - extract ECG signal
+    raw_ecg = extracted_data.chestpatch_ecg;
+    fs = extracted_data.chestpatch_chars.ecg_fs;
+    % - create filename
+    secs_since_start = extracted_data.chestpatch_chars.chestpatch_start_time;
+    filename = ['sw_', sprintf('%03d', sw_id), '_chestECG_' sprintf('%07d', floor(secs_since_start))];
+    % - save ECG signal
+    info_str = '';
+    for outpath = outpaths
+        % change current directory to folder in which to save file
+        cd(outpath{1});
 
-    % save in WFDB format
-    mat2wfdb(raw_ecg, filename, fs, [], 'unknown', info_str, [], {'Chest ECG'});
+        % save in WFDB format
+        mat2wfdb(raw_ecg, filename, fs, [], 'unknown', info_str, [], {'Chest ECG'});
 
-    % add line to records files
-    line_to_write = ['sw_', sprintf('%03d', sw_id), filesep, device_signal_folder, filesep, filename];
-    if contains(outpath{1}, 'public')
-        rel_records_file = up.curated.public_records_file;
-    else
-        rel_records_file = up.curated.private_records_file;
+        % add line to records files
+        line_to_write = ['sw_', sprintf('%03d', sw_id), filesep, device_signal_folder, filesep, filename];
+        if contains(outpath{1}, 'public')
+            rel_records_file = up.curated.public_records_file;
+        else
+            rel_records_file = up.curated.private_records_file;
+        end
+        writelines(line_to_write, rel_records_file, WriteMode="append");
     end
-    writelines(line_to_write, rel_records_file, WriteMode="append");
 end
 
 
 %% Save chest ACC to WFDB format
-% - Generate folder outpaths
-device_signal_folder = 'chestACC';
-[public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);  % subject folders
-outpaths = {public_outpath, private_outpath};
-% - extract ACC signals
-signal_matrix = [extracted_data.chestpatch_acc_x, ...
-    extracted_data.chestpatch_acc_y, ...
-    extracted_data.chestpatch_acc_z];
-fs = extracted_data.chestpatch_chars.acc_fs;
-% - create filename
-secs_since_start = extracted_data.chestpatch_chars.chestpatch_start_time;
-filename = ['sw_', sprintf('%03d', sw_id), '_chestACC_' sprintf('%07d', floor(secs_since_start))];
-% - save ECG signal
-info_str = '';
-for outpath = outpaths
-    % change current directory to folder in which to save file
-    cd(outpath{1});
+if extracted_data.chestpatch_chars.acc_recorded
+    % - Generate folder outpaths
+    device_signal_folder = 'chestACC';
+    [public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);  % subject folders
+    outpaths = {public_outpath, private_outpath};
+    % - extract ACC signals
+    signal_matrix = [extracted_data.chestpatch_acc_x, ...
+        extracted_data.chestpatch_acc_y, ...
+        extracted_data.chestpatch_acc_z];
+    fs = extracted_data.chestpatch_chars.acc_fs;
+    % - create filename
+    secs_since_start = extracted_data.chestpatch_chars.chestpatch_start_time;
+    filename = ['sw_', sprintf('%03d', sw_id), '_chestACC_' sprintf('%07d', floor(secs_since_start))];
+    % - save ECG signal
+    info_str = '';
+    for outpath = outpaths
+        % change current directory to folder in which to save file
+        cd(outpath{1});
 
-    % save in WFDB format
-    mat2wfdb(signal_matrix, filename, fs, [], 'unknown', info_str, [], {'Chest ACCx', 'Chest ACCy', 'Chest ACCz'});
+        % save in WFDB format
+        mat2wfdb(signal_matrix, filename, fs, [], 'unknown', info_str, [], {'Chest ACCx', 'Chest ACCy', 'Chest ACCz'});
 
-    % add line to records files
-    line_to_write = ['sw_', sprintf('%03d', sw_id), filesep, device_signal_folder, filesep, filename];
-    if contains(outpath{1}, 'public')
-        rel_records_file = up.curated.public_records_file;
-    else
-        rel_records_file = up.curated.private_records_file;
+        % add line to records files
+        line_to_write = ['sw_', sprintf('%03d', sw_id), filesep, device_signal_folder, filesep, filename];
+        if contains(outpath{1}, 'public')
+            rel_records_file = up.curated.public_records_file;
+        else
+            rel_records_file = up.curated.private_records_file;
+        end
+        writelines(line_to_write, rel_records_file, WriteMode="append");
     end
-    writelines(line_to_write, rel_records_file, WriteMode="append");
 end
 
 end
@@ -935,11 +979,11 @@ if ~exist(fullfile(private_outpath, filename), 'file')
     already_done = false;
 end
 if already_done && ~up.redo_extraction
-    fprintf('\n   - Already outputted wrist IBI analysis')
+    fprintf('\n     - Already outputted wrist IBI analysis')
     return
 end
 
-fprintf('\n   - Outputting wrist IBI analysis')
+fprintf('\n     - Outputting wrist IBI analysis')
 
 % Obtain IBIs
 T = table(seconds(data.wristmonitor_ibi_analysis.t_start), seconds(data.wristmonitor_ibi_analysis.t_end), data.wristmonitor_ibi_analysis.ibi_class, ...
@@ -972,11 +1016,11 @@ for path_no = 1:length(paths)
     end
 end
 if already_done && ~up.redo_extraction
-    fprintf('\n   - Already outputted wrist IBIs')
+    fprintf('\n     - Already outputted wrist IBIs')
     return
 end
 
-fprintf('\n   - Outputting wrist IBIs')
+fprintf('\n     - Outputting wrist IBIs')
 
 % Obtain IBIs
 T = table(seconds(data.wristmonitor_ibis.t), data.wristmonitor_ibis.v, ...
@@ -1009,11 +1053,11 @@ public_files = dir([public_outpath, '*.hea']);
 private_files = dir([private_outpath, '*.hea']);
 if (length(public_files) > 0) && (length(private_files) > 0) && ~up.redo_extraction
     % skip as this has been done already
-    fprintf('\n   - Already outputted wrist ECGs')
+    fprintf('\n     - Already outputted wrist ECGs')
     return
 end
 
-fprintf('\n   - Outputting wrist ECGs')
+fprintf('\n     - Outputting wrist ECGs')
 
 public_ecg_counter = 0;
 if ~isempty(fieldnames(extracted_data.wristmonitor_ecg))
