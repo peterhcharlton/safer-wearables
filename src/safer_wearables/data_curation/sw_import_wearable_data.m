@@ -51,7 +51,10 @@ for curr_comb_qualtrics_row = 1 : length(comb_qualtrics.studyID)
 
 end
 
+return
+
 %% Collate and save metadata
+% need to include metadata from multiple chestECG files in some cases.
 collate_and_save_metadata()
 
 %% Collate metadata
@@ -135,9 +138,10 @@ function extract_bittium_faros_data(subj_details, up)
 
 %% Check whether bittium data has already been imported
 % construct matlab filepath (i.e. interim file in which to save chestpatch data)
-matlab_filepath = [up.curated.private_folder, 'sw_', sprintf('%03d', subj_details.sw_id), '_chestpatch.mat'];
+matlab_filepath = [up.curated.private_folder, 'sw_', sprintf('%03d', subj_details.sw_id), '_chestpatch*.mat'];
 % check whether this exists
-if exist(matlab_filepath, 'file') && ~up.redo_extraction
+matching_files = dir(matlab_filepath);
+if ~isempty(matching_files) && ~up.redo_extraction
     extract_from_raw_files = false;
 else
     extract_from_raw_files = true;
@@ -183,17 +187,48 @@ for subfolder_no = 1 : length(subfolders)
     end
 end
 
-% check whether there are multiple files
-if length(bittium_edf) > 1
-    error('havent accounted for multiple EDFs')
+% % check whether there are multiple files
+% if length(bittium_edf) > 1
+%     error('havent accounted for multiple EDFs')
+% end
+
+% cycle through EDF files
+all_T = struct;
+for file_no = 1:length(bittium_edf)
+
+    % - construct filepath
+    bittium_edf_path = [bittium_edf(file_no).folder, filesep, bittium_edf(file_no).name];
+    
+    % - check which signals are present in the file
+    signals_present = check_signals_in_bittium_faros_file(bittium_edf_path);
+
+    % - import data from EDF
+    T = import_data_from_bittium_edf(bittium_edf_path, signals_present);
+
+    % - convert time to seconds since start date
+    fprintf('\n     - Removing date')
+    T.t = T.t - subj_details.start_date;
+    T.t = seconds(T.t);
+
+    % - reformat data from EDF
+    T2 = reformat_data_from_edf(T, signals_present);
+
+    % extract data characteristics
+    fprintf('\n     - Extracting data characteristics')
+    output_data = extract_bittium_data_characteristics(T2, subj_details.sw_id, up);
+
+    % save to matlab file
+    fprintf('\n     - Saving to file')
+    new_matlab_filepath = strrep(matlab_filepath, '*.mat', [num2str(file_no), '.mat']);
+    save_bittium_to_file(output_data, new_matlab_filepath, up);
+
+    clear T T2 signals_present bittium_edf_path
+
 end
 
-file_no = 1;
-% - construct filepath
-bittium_edf_path = [bittium_edf(file_no).folder, filesep, bittium_edf(file_no).name];
+end
 
-% - check which signals are present in the file
-signals_present = check_signals_in_bittium_faros_file(bittium_edf_path);
+function T = import_data_from_bittium_edf(bittium_edf_path, signals_present)
 
 % import data from bittium edf
 fprintf('\n     - Importing from raw Bittium EDF file')
@@ -214,10 +249,9 @@ if length(unique(diff(T.t))) ~= 1
     error('data not continuous')
 end
 
-% - convert time to seconds since start date
-fprintf('\n     - Removing date')
-T.t = T.t - subj_details.start_date;
-T.t = seconds(T.t);
+end
+
+function T2 = reformat_data_from_edf(T, signals_present)
 
 % concatenate signals
 fprintf('\n     - Concatenating signals')
@@ -254,14 +288,6 @@ for field_no = 1 : length(old_names)
     eval(['T2.' new_names{field_no} ' = T2.' old_names{field_no} ';'])
 end
 T2 = rmfield(T2, old_names);
-
-% extract data characteristics
-fprintf('\n     - Extracting data characteristics')
-output_data = extract_bittium_data_characteristics(T2, subj_details.sw_id, up);
-
-% save to matlab file
-fprintf('\n     - Saving to file')
-save_bittium_to_file(output_data, matlab_filepath, up);
 
 end
 
@@ -890,74 +916,84 @@ if (length(public_files) > 0) && (length(private_files) > 0) && ~up.redo_extract
 end
 
 %% Load extracted data from matlab file
-fprintf('\n   - Loading from Matlab file')
-extracted_data = load(matlab_filepath);
+fprintf('\n   - Loading from Matlab file(s): ')
 
+% identify matlab files
+matching_files = dir(matlab_filepath);
+fprintf('%d files found', length(matching_files))
 
+% cycle through files
+for file_no = 1 : length(matching_files)
 
-fprintf('\n   - Outputting Bittium Faros signal files')
+    curr_matlab_filepath = fullfile(matching_files(file_no).folder, matching_files(file_no).name);
 
-%% Save chest ECG to WFDB format
-if extracted_data.chestpatch_chars.ecg_recorded
-    % - extract ECG signal
-    raw_ecg = extracted_data.chestpatch_ecg;
-    fs = extracted_data.chestpatch_chars.ecg_fs;
-    % - create filename
-    secs_since_start = extracted_data.chestpatch_chars.chestpatch_start_time;
-    filename = ['sw_', sprintf('%03d', sw_id), '_chestECG_' sprintf('%07d', floor(secs_since_start))];
-    % - save ECG signal
-    info_str = '';
-    for outpath = outpaths
-        % change current directory to folder in which to save file
-        cd(outpath{1});
+    extracted_data = load(curr_matlab_filepath);
 
-        % save in WFDB format
-        mat2wfdb(raw_ecg, filename, fs, [], 'unknown', info_str, [], {'Chest ECG'});
+    fprintf('\n   - Outputting Bittium Faros signal files for file %d', file_no)
 
-        % add line to records files
-        line_to_write = ['sw_', sprintf('%03d', sw_id), filesep, device_signal_folder, filesep, filename];
-        if contains(outpath{1}, 'public')
-            rel_records_file = up.curated.public_records_file;
-        else
-            rel_records_file = up.curated.private_records_file;
+    %% Save chest ECG to WFDB format
+    if extracted_data.chestpatch_chars.ecg_recorded
+        % - extract ECG signal
+        raw_ecg = extracted_data.chestpatch_ecg;
+        fs = extracted_data.chestpatch_chars.ecg_fs;
+        % - create filename
+        secs_since_start = extracted_data.chestpatch_chars.chestpatch_start_time;
+        filename = ['sw_', sprintf('%03d', sw_id), '_chestECG_' sprintf('%07d', floor(secs_since_start))];
+        % - save ECG signal
+        info_str = '';
+        for outpath = outpaths
+            % change current directory to folder in which to save file
+            cd(outpath{1});
+
+            % save in WFDB format
+            mat2wfdb(raw_ecg, filename, fs, [], 'unknown', info_str, [], {'Chest ECG'});
+
+            % add line to records files
+            line_to_write = ['sw_', sprintf('%03d', sw_id), filesep, device_signal_folder, filesep, filename];
+            if contains(outpath{1}, 'public')
+                rel_records_file = up.curated.public_records_file;
+            else
+                rel_records_file = up.curated.private_records_file;
+            end
+            writelines(line_to_write, rel_records_file, WriteMode="append");
         end
-        writelines(line_to_write, rel_records_file, WriteMode="append");
     end
-end
 
 
-%% Save chest ACC to WFDB format
-if extracted_data.chestpatch_chars.acc_recorded
-    % - Generate folder outpaths
-    device_signal_folder = 'chestACC';
-    [public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);  % subject folders
-    outpaths = {public_outpath, private_outpath};
-    % - extract ACC signals
-    signal_matrix = [extracted_data.chestpatch_acc_x, ...
-        extracted_data.chestpatch_acc_y, ...
-        extracted_data.chestpatch_acc_z];
-    fs = extracted_data.chestpatch_chars.acc_fs;
-    % - create filename
-    secs_since_start = extracted_data.chestpatch_chars.chestpatch_start_time;
-    filename = ['sw_', sprintf('%03d', sw_id), '_chestACC_' sprintf('%07d', floor(secs_since_start))];
-    % - save ECG signal
-    info_str = '';
-    for outpath = outpaths
-        % change current directory to folder in which to save file
-        cd(outpath{1});
+    %% Save chest ACC to WFDB format
+    if extracted_data.chestpatch_chars.acc_recorded
+        % - Generate folder outpaths
+        device_signal_folder = 'chestACC';
+        [public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);  % subject folders
+        outpaths = {public_outpath, private_outpath};
+        % - extract ACC signals
+        signal_matrix = [extracted_data.chestpatch_acc_x, ...
+            extracted_data.chestpatch_acc_y, ...
+            extracted_data.chestpatch_acc_z];
+        fs = extracted_data.chestpatch_chars.acc_fs;
+        % - create filename
+        secs_since_start = extracted_data.chestpatch_chars.chestpatch_start_time;
+        filename = ['sw_', sprintf('%03d', sw_id), '_chestACC_' sprintf('%07d', floor(secs_since_start))];
+        % - save ECG signal
+        info_str = '';
+        for outpath = outpaths
+            % change current directory to folder in which to save file
+            cd(outpath{1});
 
-        % save in WFDB format
-        mat2wfdb(signal_matrix, filename, fs, [], 'unknown', info_str, [], {'Chest ACCx', 'Chest ACCy', 'Chest ACCz'});
+            % save in WFDB format
+            mat2wfdb(signal_matrix, filename, fs, [], 'unknown', info_str, [], {'Chest ACCx', 'Chest ACCy', 'Chest ACCz'});
 
-        % add line to records files
-        line_to_write = ['sw_', sprintf('%03d', sw_id), filesep, device_signal_folder, filesep, filename];
-        if contains(outpath{1}, 'public')
-            rel_records_file = up.curated.public_records_file;
-        else
-            rel_records_file = up.curated.private_records_file;
+            % add line to records files
+            line_to_write = ['sw_', sprintf('%03d', sw_id), filesep, device_signal_folder, filesep, filename];
+            if contains(outpath{1}, 'public')
+                rel_records_file = up.curated.public_records_file;
+            else
+                rel_records_file = up.curated.private_records_file;
+            end
+            writelines(line_to_write, rel_records_file, WriteMode="append");
         end
-        writelines(line_to_write, rel_records_file, WriteMode="append");
     end
+
 end
 
 end
