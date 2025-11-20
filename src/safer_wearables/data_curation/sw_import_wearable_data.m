@@ -167,7 +167,7 @@ end
 function extract_from_raw_bittium_files(subj_details, matlab_filepath, up)
 
 %% Identify bittium file
-fprintf('\n     - Identifying Bittium EDF file')
+fprintf('\n     - Identifying Bittium EDF file(s):')
 % - identify folder for raw bittium faros data
 if isempty(subj_details.curr_bittium_folder) || isnan(subj_details.curr_bittium_folder)
     return
@@ -186,6 +186,7 @@ for subfolder_no = 1 : length(subfolders)
         bittium_edf = [bittium_edf; curr_edf_files];
     end
 end
+fprintf(' %d files identified', length(bittium_edf))
 
 % % check whether there are multiple files
 % if length(bittium_edf) > 1
@@ -196,29 +197,34 @@ end
 all_T = struct;
 for file_no = 1:length(bittium_edf)
 
+    fprintf('\n     - Importing from file: %s', bittium_edf(file_no).name)
+
     % - construct filepath
     bittium_edf_path = [bittium_edf(file_no).folder, filesep, bittium_edf(file_no).name];
     
     % - check which signals are present in the file
+    fprintf('\n       - Checking signals present')
     signals_present = check_signals_in_bittium_faros_file(bittium_edf_path);
 
     % - import data from EDF
+    fprintf('\n       - Importing data')
     T = import_data_from_bittium_edf(bittium_edf_path, signals_present);
 
     % - convert time to seconds since start date
-    fprintf('\n     - Removing date')
+    fprintf('\n       - Removing date')
     T.t = T.t - subj_details.start_date;
     T.t = seconds(T.t);
 
     % - reformat data from EDF
+    fprintf('\n       - Reformatting data')
     T2 = reformat_data_from_edf(T, signals_present);
 
     % extract data characteristics
-    fprintf('\n     - Extracting data characteristics')
+    fprintf('\n       - Extracting data characteristics')
     output_data = extract_bittium_data_characteristics(T2, subj_details.sw_id, up);
 
     % save to matlab file
-    fprintf('\n     - Saving to file')
+    fprintf('\n     - Saving to Matlab file')
     new_matlab_filepath = strrep(matlab_filepath, '*.mat', [num2str(file_no), '.mat']);
     save_bittium_to_file(output_data, new_matlab_filepath, up);
 
@@ -231,7 +237,7 @@ end
 function T = import_data_from_bittium_edf(bittium_edf_path, signals_present)
 
 % import data from bittium edf
-fprintf('\n     - Importing from raw Bittium EDF file')
+fprintf('\n         - Reading EDF file')
 data = edfread(bittium_edf_path, 'DataRecordOutputType', 'vector', 'TimeOutputType','datetime', 'SelectedSignals',signals_present.array);
 
 % check that each record is one second in duration
@@ -239,7 +245,7 @@ if data.Properties.SampleRate ~= 1
     error('The code below assumes the EDF DataRecordDuration is 1 sec')
 end
 % convert to table and rename variables
-fprintf('\n     - Re-formatting data')
+fprintf('\n         - Re-formatting data')
 T = timetable2table(data);
 T.t = T.("Record Time");
 T = removevars(T, "Record Time");
@@ -306,23 +312,24 @@ for i = 1:numel(bittium_edf)
 end
 bittium_edf = bittium_edf(is_valid_entry);
 
-if length(bittium_edf) > 1
-    error('Need to add functionality for multiple EDFs')
-end
-
 end
 
 function signals_present = check_signals_in_bittium_faros_file(bittium_edf_path)
 
 % Open the file for reading ('r')
+fprintf(': opening file')
 [fid, message] = fopen(bittium_edf_path, 'r');
 
 % fgetl reads the next line of the file, discarding the newline character
+fprintf('; reading first line')
+found_rel_line = false;
 line = lower(fgetl(fid));
 
 % Close the file (crucial step!)
+fprintf('; closing file')
 fclose(fid);
 
+fprintf('; identifying signals')
 signals_present = [];
 signals_present.ecg = false;
 if contains(line, 'ecg')
@@ -844,8 +851,6 @@ end
 
 function bittium_data = extract_bittium_data_characteristics(bittium_data, sw_id, up)
 
-fprintf('\n - Extracting data characteristics')
-
 % ID
 bittium_data.chars.sw_id = sw_id;
 
@@ -933,6 +938,10 @@ for file_no = 1 : length(matching_files)
 
     %% Save chest ECG to WFDB format
     if extracted_data.chestpatch_chars.ecg_recorded
+        % - Generate folder outpaths
+        device_signal_folder = 'chestECG';
+        [public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);  % subject folders
+        outpaths = {public_outpath, private_outpath};
         % - extract ECG signal
         raw_ecg = extracted_data.chestpatch_ecg;
         fs = extracted_data.chestpatch_chars.ecg_fs;
