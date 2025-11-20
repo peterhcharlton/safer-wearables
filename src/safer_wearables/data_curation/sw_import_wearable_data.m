@@ -211,16 +211,16 @@ for file_no = 1:length(bittium_edf)
     T = import_data_from_bittium_edf(bittium_edf_path, signals_present);
 
     % - convert time to seconds since start date
-    fprintf('\n       - Removing date')
+    fprintf('\n       - Extra steps: Removing date')
     T.t = T.t - subj_details.start_date;
     T.t = seconds(T.t);
 
     % - reformat data from EDF
-    fprintf('\n       - Reformatting data')
+    fprintf('; Reformatting data')
     T2 = reformat_data_from_edf(T, signals_present);
 
     % extract data characteristics
-    fprintf('\n       - Extracting data characteristics')
+    fprintf('; Extracting data characteristics')
     output_data = extract_bittium_data_characteristics(T2, subj_details.sw_id, up);
 
     % save to matlab file
@@ -260,7 +260,7 @@ end
 function T2 = reformat_data_from_edf(T, signals_present)
 
 % concatenate signals
-fprintf('\n     - Concatenating signals')
+fprintf('; Concatenating signals')
 T2.chestpatch_t_start = T.t(1);
 T2.chestpatch_t_end = T.t(end)+1;
 if signals_present.ecg
@@ -276,7 +276,7 @@ for sig_no = 1 : length(sig_names)
 end
 
 % rename variables
-fprintf('\n     - Renaming variables')
+fprintf('; Renaming variables')
 old_names = {};
 new_names = {};
 % - Append ECG names if present
@@ -375,11 +375,11 @@ else
     extracted_data = extract_pulseon_arr_web_data_from_raw_data(raw_data, up);
 
     % find timed ECGs
-    fprintf('\n     - Finding timed ECGs')
+    fprintf('\n     - Extra steps: Finding timed ECGs')
     extracted_data = finding_timed_ecgs(extracted_data, subj_details.clock_change_log, up);
 
     % remove date from timestamps
-    fprintf('\n     - Removing date')
+    fprintf('; Removing date')
     date_removed_data = remove_date_from_pulseon_arr_web(extracted_data, subj_details.start_date, up);
 
     % remove superfluous data (presumably generated during the download
@@ -387,7 +387,7 @@ else
     date_removed_data = remove_superfluous_data_from_pulseon_arr_web(date_removed_data, up);
 
     % extract data characteristics
-    fprintf('\n     - Extracting data characteristics')
+    fprintf('; Extracting data characteristics')
     output_data = extract_pulseon_arr_web_data_characteristics(date_removed_data, subj_details.sw_id, up);
 
     % save to matlab file
@@ -718,8 +718,6 @@ extracted_data.ibi_analysis.t_end = extracted_data.ibi_analysis.t_end - start_da
 end
 
 function date_removed_data = extract_pulseon_arr_web_data_characteristics(date_removed_data, sw_id, up)
-
-fprintf('\n - Extracting data characteristics')
 
 % ID
 date_removed_data.chars.sw_id = sw_id;
