@@ -15,52 +15,54 @@ fprintf('\n - Importing link key')
 link_key = readtable(up.paths.raw.link);
 
 %% Cycle through each subject
-sw_counter = 0; sw_additional_metadata = struct;
-for curr_comb_qualtrics_row = 1 : (length(comb_qualtrics.studyID)-95) % CHANGE
+for curr_comb_qualtrics_row = 1 : length(comb_qualtrics.studyID)
 
-    % skip if not in final dataset
-    if ~isequal(comb_qualtrics.pt_status{curr_comb_qualtrics_row}, 'Participated')
-        fprintf('\n - Subj no. %d: skipping as no data', curr_comb_qualtrics_row);
+    fprintf('\n - Subj no. %d: ', curr_comb_qualtrics_row)
+
+    %% Decide whether to skip this subject
+    % - skip if not in final dataset
+    if ~isequal(comb_qualtrics.pt_status{curr_comb_qualtrics_row}, 'Participated')  
+        fprintf('skipping as no data');
         continue
     end
-    sw_counter = sw_counter+1;
-    
-    fprintf('\n - Importing data for subj no. %d', curr_comb_qualtrics_row);
+    % - otherwise continue
+    fprintf('importing data');
 
     %% Extract subject details
-    % find pulseon arr web filename
-    subj_details.pulseonarr_systemid = comb_qualtrics.pulseonarr_systemID{curr_comb_qualtrics_row};
-    subj_details.sw_id = identify_sw_id(comb_qualtrics.studyID(curr_comb_qualtrics_row), link_key);
-    if subj_details.sw_id ~= comb_qualtrics.sw_id(curr_comb_qualtrics_row)
-        error('These should be the same')
-    end
-    subj_details.start_date = comb_qualtrics.Date_deb(curr_comb_qualtrics_row);
-    subj_details.end_date = comb_qualtrics.Date_fin(curr_comb_qualtrics_row);
-    subj_details.curr_bittium_folder = comb_qualtrics.bittium_folder(curr_comb_qualtrics_row);
-    subj_details.clock_change_log = subj_details.start_date<datetime(2024,10,27) & subj_details.end_date>=datetime(2024,10,27);
+    subj_details = extract_subject_details(comb_qualtrics, curr_comb_qualtrics_row, link_key);
     
     %% Extract PulseOn Arr data (web)
-    do_this = 1;
+    do_this = 0;
     if do_this
-        sw_additional_metadata = extract_pulseon_arr_web_data(subj_details, sw_counter, sw_additional_metadata, up);
+        extract_pulseon_arr_web_data(subj_details, up);
     end
     
     %% Extract Bittium Faros data
-    do_this = 0;
+    do_this = 1;
     if do_this
-        sw_additional_metadata = extract_bittium_faros_data(subj_details, sw_additional_metadata, sw_counter, up);
+        extract_bittium_faros_data(subj_details, up);
     end
 
     %% Extract PulseOn Arr data (signals)
+    do_this = 0;
 
     %% Extract PulseOn OHR data
     do_this = 0;
-    
 
-    %% Extract metadata
+end
 
+return
 
+%% Collate and save metadata
+% need to include metadata from multiple chestECG files in some cases.
+collate_and_save_metadata()
 
+%% Collate metadata
+fprintf('\n   - Collating metadata')
+% - store metadata
+vars = fieldnames(extracted_data.chestpatch_chars);
+for var_no = 1 : length(vars)
+    eval(['sw_metadata.' vars{var_no} '(sw_counter) = extracted_data.chestpatch_chars.' vars{var_no} ';'])
 end
 
 %% Save metadata
@@ -80,7 +82,12 @@ fprintf('\n - Setting up universal parameters')
 
 %% Paths
 % - raw data
-up.paths.raw.sw_transfers_folder = '/Users/petercharlton/Library/CloudStorage/OneDrive-UniversityofCambridge/SAFER_wearables_transfers/';
+use_external_hd = false;
+if use_external_hd
+    up.paths.raw.sw_transfers_folder = '/Volumes/T7/SAFER_Wearables_raw_data/';
+else
+    up.paths.raw.sw_transfers_folder = '/Users/petercharlton/Library/CloudStorage/OneDrive-UniversityofCambridge/SAFER_wearables_transfers/';
+end
 up.paths.raw.pulseonarr_web_folder = [up.paths.raw.sw_transfers_folder, 'PulseOnArr_system_downloads/'];
 up.paths.raw.bittium_folder = [up.paths.raw.sw_transfers_folder, 'BittiumFaros_data_transfers/'];
 up.paths.raw.pulseonarr_signals_folder = [up.paths.raw.sw_transfers_folder, 'PulseOnArr_data_transfers/'];
@@ -115,7 +122,7 @@ end
 
 %% Analysis settings
 up.superfluous_tol = 60*60*24; % in secs, the time delay between IBIs which indicates superfluous data.
-up.redo_extraction = true;
+up.redo_extraction = false;
 up.timed_ecg_tols = [60*-1, 60*5];
 
 end
@@ -127,30 +134,118 @@ sw_id = link_key.sw_id(rel_row);
 
 end
 
-function sw_metadata = extract_bittium_faros_data(subj_details, sw_metadata, sw_counter, up)
+function extract_bittium_faros_data(subj_details, up)
 
-fprintf('\n   - Extracting bittium faros data')
+%% Check whether bittium data has already been imported
+% construct matlab filepath (i.e. interim file in which to save chestpatch data)
+matlab_filepath = [up.curated.private_folder, 'sw_', sprintf('%03d', subj_details.sw_id), '_chestpatch*.mat'];
+% check whether this exists
+matching_files = dir(matlab_filepath);
+if ~isempty(matching_files) && ~up.redo_extraction
+    extract_from_raw_files = false;
+else
+    extract_from_raw_files = true;
+end
 
-fprintf('\n     - Identifying file')
-% bittium folder for raw data
+%% Extract data from raw bittium files (if required)
+if extract_from_raw_files
+    fprintf('\n   - Extracting bittium faros data')
+    extract_from_raw_bittium_files(subj_details, matlab_filepath, up);
+end
+
+%% output data files
+% - start with one file per original EDF file
+output_bittium_data_files(matlab_filepath, subj_details.sw_id, up);
+
+end
+
+function t = create_time_vector(t_start, t_end, fs)
+t = t_start:(1/fs):(t_end+1-(1/fs));
+t = t(:);
+end
+
+function extract_from_raw_bittium_files(subj_details, matlab_filepath, up)
+
+%% Identify bittium file
+fprintf('\n     - Identifying Bittium EDF file(s):')
+% - identify folder for raw bittium faros data
 if isempty(subj_details.curr_bittium_folder) || isnan(subj_details.curr_bittium_folder)
     return
 end
 curr_bittium_folder_path = [up.paths.raw.bittium_folder, num2str(subj_details.curr_bittium_folder), filesep];
-% identify bittium edf
-bittium_edf = dir([curr_bittium_folder_path, '*.EDF']);
-if length(bittium_edf) > 1
-    error('Need to add functionality for multiple EDFs')
+
+% identify bittium edf file (assuming the files are not in a subfolder)
+bittium_edf = identify_bittium_edfs_in_folder(curr_bittium_folder_path);
+% - search within subfolders too
+subfolders = dir(curr_bittium_folder_path);
+subfolders = subfolders([subfolders.isdir] & ~startsWith({subfolders.name}, '.'));
+for subfolder_no = 1 : length(subfolders)
+    curr_subfolder = [subfolders(subfolder_no).folder, filesep, subfolders(subfolder_no).name, filesep];
+    curr_edf_files = identify_bittium_edfs_in_folder(curr_subfolder);
+    if ~isempty(curr_edf_files)
+        bittium_edf = [bittium_edf; curr_edf_files];
+    end
 end
-file_no = 1;
-bittium_edf_path = [bittium_edf(file_no).folder, filesep, bittium_edf(file_no).name];
+fprintf(' %d files identified', length(bittium_edf))
+
+% % check whether there are multiple files
+% if length(bittium_edf) > 1
+%     error('havent accounted for multiple EDFs')
+% end
+
+% cycle through EDF files
+all_T = struct;
+for file_no = 1:length(bittium_edf)
+
+    fprintf('\n     - Importing from file: %s', bittium_edf(file_no).name)
+
+    % - construct filepath
+    bittium_edf_path = [bittium_edf(file_no).folder, filesep, bittium_edf(file_no).name];
+    
+    % - check which signals are present in the file
+    fprintf('\n       - Checking signals present')
+    signals_present = check_signals_in_bittium_faros_file(bittium_edf_path);
+
+    % - import data from EDF
+    fprintf('\n       - Importing data')
+    T = import_data_from_bittium_edf(bittium_edf_path, signals_present);
+
+    % - convert time to seconds since start date
+    fprintf('\n       - Extra steps: Removing date')
+    T.t = T.t - subj_details.start_date;
+    T.t = seconds(T.t);
+
+    % - reformat data from EDF
+    fprintf('; Reformatting data')
+    T2 = reformat_data_from_edf(T, signals_present);
+
+    % extract data characteristics
+    fprintf('; Extracting data characteristics')
+    output_data = extract_bittium_data_characteristics(T2, subj_details.sw_id, up);
+
+    % save to matlab file
+    fprintf('\n     - Saving to Matlab file')
+    new_matlab_filepath = strrep(matlab_filepath, '*.mat', [num2str(file_no), '.mat']);
+    save_bittium_to_file(output_data, new_matlab_filepath, up);
+
+    clear T T2 signals_present bittium_edf_path
+
+end
+
+end
+
+function T = import_data_from_bittium_edf(bittium_edf_path, signals_present)
 
 % import data from bittium edf
-fprintf('\n     - Importing from file')
-data = edfread(bittium_edf_path, 'DataRecordOutputType', 'vector', 'TimeOutputType','datetime', 'SelectedSignals',["ECG", "Accelerometer_X", "Accelerometer_Y", "Accelerometer_Z"]);
+fprintf('\n         - Reading EDF file')
+data = edfread(bittium_edf_path, 'DataRecordOutputType', 'vector', 'TimeOutputType','datetime', 'SelectedSignals',signals_present.array);
 
+% check that each record is one second in duration
+if data.Properties.SampleRate ~= 1
+    error('The code below assumes the EDF DataRecordDuration is 1 sec')
+end
 % convert to table and rename variables
-fprintf('\n     - Re-formatting data')
+fprintf('\n         - Re-formatting data')
 T = timetable2table(data);
 T.t = T.("Record Time");
 T = removevars(T, "Record Time");
@@ -160,17 +255,20 @@ if length(unique(diff(T.t))) ~= 1
     error('data not continuous')
 end
 
-% - convert time to seconds since start date
-fprintf('\n     - Removing date')
-T.t = T.t - subj_details.start_date;
-T.t = seconds(T.t);
+end
+
+function T2 = reformat_data_from_edf(T, signals_present)
 
 % concatenate signals
-fprintf('\n     - Concatenating signals')
+fprintf('; Concatenating signals')
 T2.chestpatch_t_start = T.t(1);
 T2.chestpatch_t_end = T.t(end)+1;
-T2.ecg_fs = length(T.ECG{1});
-T2.acc_fs = length(T.Accelerometer_X{1});
+if signals_present.ecg
+    T2.ecg_fs = length(T.ECG{1}); % based on the assumption that the EDF 'DataRecordDuration' is 1 sec
+end
+if signals_present.accel
+    T2.acc_fs = length(T.Accelerometer_X{1});
+end
 sig_names = T.Properties.VariableNames; sig_names(strcmp(sig_names, 't')) = [];
 for sig_no = 1 : length(sig_names)
     curr_sig_name = sig_names{sig_no};
@@ -178,64 +276,85 @@ for sig_no = 1 : length(sig_names)
 end
 
 % rename variables
-old_names = {'ECG', 'Accelerometer_X', 'Accelerometer_Y', 'Accelerometer_Z'};
-new_names = {'ecg', 'acc_x', 'acc_y', 'acc_z'};
+fprintf('; Renaming variables')
+old_names = {};
+new_names = {};
+% - Append ECG names if present
+if signals_present.ecg
+    old_names = [old_names; {'ECG'}];
+    new_names = [new_names; {'ecg'}];
+end
+% - Append Accelerometer names if present
+if signals_present.accel
+    old_names = [old_names; {'Accelerometer_X', 'Accelerometer_Y', 'Accelerometer_Z'}'];
+    new_names = [new_names; {'acc_x', 'acc_y', 'acc_z'}'];
+end
+% - Rename
 for field_no = 1 : length(old_names)
     eval(['T2.' new_names{field_no} ' = T2.' old_names{field_no} ';'])
 end
 T2 = rmfield(T2, old_names);
 
-
-% extract data characteristics
-fprintf('\n     - Extracting data characteristics')
-output_data = extract_bittium_data_characteristics(T2, subj_details.sw_id, up);
-
-% collate pt-level characteristics
-vars = fieldnames(output_data.chars);
-for var_no = 1 : length(vars)
-    eval(['sw_metadata.' vars{var_no} '(sw_counter) = output_data.chars.' vars{var_no} ';'])
 end
 
-% save to matlab file
-fprintf('\n     - Saving to file')
-save_bittium_to_file(output_data, subj_details.sw_id, up);
+function bittium_edf = identify_bittium_edfs_in_folder(curr_bittium_folder_path)
 
-% output data files
-% - one file per intermittent ECG (as in current files, making sure time is available, perhaps using different names for ECGs that do or don't last 30 secs)
-% - one annotation file of IBIs
-output_bittium_data_files(output_data, subj_details.sw_id, up);
+% identify files with EDF extension
+bittium_edf = dir([curr_bittium_folder_path, '*.EDF']);
 
-
-error('start here')
-
-
-
-
-
+% remove files starting with a '.' (which seem to be present on external drive)
+is_valid_entry = true(size(bittium_edf));
+for i = 1:numel(bittium_edf)
+    % Check if the first character of the filename is a dot '.'
+    if startsWith(bittium_edf(i).name, '.')
+        is_valid_entry(i) = false;
+    end
+end
+bittium_edf = bittium_edf(is_valid_entry);
 
 end
 
-function t = create_time_vector(t_start, t_end, fs)
-t = t_start:(1/fs):(t_end+1-(1/fs));
-t = t(:);
+function signals_present = check_signals_in_bittium_faros_file(bittium_edf_path)
+
+% Open the file for reading ('r')
+fprintf(': opening file')
+[fid, message] = fopen(bittium_edf_path, 'r');
+
+% fgetl reads the next line of the file, discarding the newline character
+fprintf('; reading first line')
+found_rel_line = false;
+line = lower(fgetl(fid));
+
+% Close the file (crucial step!)
+fprintf('; closing file')
+fclose(fid);
+
+fprintf('; identifying signals')
+signals_present = [];
+signals_present.ecg = false;
+if contains(line, 'ecg')
+    signals_present.ecg = true;
+    signals_present.array = ["ECG"];
+end
+signals_present.accel = false;
+if contains(line, 'accel')
+    signals_present.accel = true;
+    signals_present.array = [signals_present.array, "Accelerometer_X", "Accelerometer_Y", "Accelerometer_Z"];
+end
+
 end
 
 
-function sw_metadata = extract_pulseon_arr_web_data(subj_details, sw_counter, sw_metadata, up)
+function extract_pulseon_arr_web_data(subj_details, up)
 
 fprintf('\n   - Extracting PulseOn Arr web data')
 
 % find out whether to load the data or redo the data extraction
-mat_filepath = [up.curated.private_folder, 'sw_', sprintf('%03d', subj_details.sw_id), '_watchweb.mat'];
+mat_filepath = [up.curated.private_folder, 'sw_', sprintf('%03d', subj_details.sw_id), '_wristmonitorweb.mat'];
 if ~up.redo_extraction && exist(mat_filepath, 'file')
     
     fprintf('\n     - Loading previously extracted data')
-    load(mat_filepath)
-
-    rel_vars = whos('watch_*');
-    for var_no = 1 : length(rel_vars)
-        eval(['output_data.' rel_vars(var_no).name(7:end) ' = ' rel_vars(var_no).name ';']);
-    end
+    output_data = load(mat_filepath);
 
 else
 
@@ -256,11 +375,11 @@ else
     extracted_data = extract_pulseon_arr_web_data_from_raw_data(raw_data, up);
 
     % find timed ECGs
-    fprintf('\n     - Finding timed ECGs')
+    fprintf('\n     - Extra steps: Finding timed ECGs')
     extracted_data = finding_timed_ecgs(extracted_data, subj_details.clock_change_log, up);
 
     % remove date from timestamps
-    fprintf('\n     - Removing date')
+    fprintf('; Removing date')
     date_removed_data = remove_date_from_pulseon_arr_web(extracted_data, subj_details.start_date, up);
 
     % remove superfluous data (presumably generated during the download
@@ -268,46 +387,45 @@ else
     date_removed_data = remove_superfluous_data_from_pulseon_arr_web(date_removed_data, up);
 
     % extract data characteristics
-    fprintf('\n     - Extracting data characteristics')
+    fprintf('; Extracting data characteristics')
     output_data = extract_pulseon_arr_web_data_characteristics(date_removed_data, subj_details.sw_id, up);
 
-end
+    % save to matlab file
+    fprintf('\n     - Saving to file')
+    output_data = save_pulseon_arr_web_to_file(output_data, subj_details.sw_id, mat_filepath, up);
 
-% collate pt-level characteristics
-vars = fieldnames(output_data.chars);
-for var_no = 1 : length(vars)
-    eval(['sw_metadata.' vars{var_no} '(sw_counter) = output_data.chars.' vars{var_no} ';'])
 end
-
-% save to matlab file
-fprintf('\n     - Saving to file')
-save_pulseon_arr_web_to_file(output_data, subj_details.sw_id, mat_filepath, up);
 
 % output data files
 % - one file per intermittent ECG (as in current files, making sure time is available, perhaps using different names for ECGs that do or don't last 30 secs)
 % - one annotation file of IBIs
 output_pulseon_arr_web_data_files(output_data, subj_details.sw_id, up);
 
-
-
-
-
-
 end
 
-function save_pulseon_arr_web_to_file(output_data, sw_id, filepath, up)
+function output_data = save_pulseon_arr_web_to_file(output_data, sw_id, filepath, up)
 
+% rename fields in output_data (with 'wristmonitor_' prefix)
 fields = fieldnames(output_data);
 for field_no = 1 : length(fields)
     curr_field = fields{field_no};
-    eval(['watch_' curr_field ' = output_data.' curr_field ';']);
+    new_name = ['wristmonitor_', curr_field];
+    output_data.(new_name) = output_data.(curr_field);
+    output_data = rmfield(output_data, curr_field);
 end
 
-save(filepath, 'watch_*')
+% extract each field to a local variable (now starting with 'wristmonitor_'
+fields = fieldnames(output_data);
+for field_no = 1 : length(fields)
+    curr_field = fields{field_no};
+    eval([curr_field ' = output_data.' curr_field ';']);
+end
+
+save(filepath, 'wristmonitor_*')
 
 end
 
-function save_bittium_to_file(output_data, sw_id, up)
+function save_bittium_to_file(output_data, filepath, up)
 
 fields = fieldnames(output_data);
 fields = fields(~strcmp(fields, 'chars'));
@@ -321,7 +439,8 @@ for field_no = 1 : length(fields)
     clear curr_var
 end
 
-filepath = [up.curated.private_folder, 'sw_', sprintf('%03d', sw_id), '_chestpatch'];
+chestpatch_chars = output_data.chars;
+
 save(filepath, 'chestpatch_*')
 
 end
@@ -600,8 +719,6 @@ end
 
 function date_removed_data = extract_pulseon_arr_web_data_characteristics(date_removed_data, sw_id, up)
 
-fprintf('\n - Extracting data characteristics')
-
 % ID
 date_removed_data.chars.sw_id = sw_id;
 
@@ -612,9 +729,9 @@ if ~isempty(fieldnames(date_removed_data.ecg))
     rel_start_times = [rel_start_times, date_removed_data.ecg(1).t];
     rel_end_times = [rel_end_times, date_removed_data.ecg(end).t];
 end
-date_removed_data.chars.watch_start_time = round(seconds(min(rel_start_times)));
-date_removed_data.chars.watch_end_time = round(seconds(max(rel_end_times)));
-date_removed_data.chars.watch_durn_monitoring = date_removed_data.chars.watch_end_time - date_removed_data.chars.watch_start_time;
+date_removed_data.chars.wristmonitor_start_time = round(seconds(min(rel_start_times)));
+date_removed_data.chars.wristmonitor_end_time = round(seconds(max(rel_end_times)));
+date_removed_data.chars.wristmonitor_durn_monitoring = date_removed_data.chars.wristmonitor_end_time - date_removed_data.chars.wristmonitor_start_time;
 
 % Preallocate
 if ~isempty(fieldnames(date_removed_data.ecg))
@@ -658,7 +775,7 @@ target_times = hours([9, 12, 16, 20]);
 % 
 %             % check whether this was after the start and before the end
 %             target_date_time = current_day + target_times(tt);
-%             if target_date_time < date_removed_data.chars.watch_start_time || target_date_time < date_removed_data.chars.watch_end_time
+%             if target_date_time < date_removed_data.chars.wristmonitor_start_time || target_date_time < date_removed_data.chars.wristmonitor_end_time
 %                 continue
 %             end
 % 
@@ -671,33 +788,33 @@ target_times = hours([9, 12, 16, 20]);
 counter = 4*7;  % no possible timed ECGs
 
 % extract characteristics
-date_removed_data.chars.watch_no_ecgs = length(t);
-date_removed_data.chars.watch_no_ecgs_complete = sum(compl);
-date_removed_data.chars.watch_no_ecgs_timed = sum(timed);
-date_removed_data.chars.watch_no_ecgs_complete_timed = sum(compl & timed);
+date_removed_data.chars.wristmonitor_no_ecgs = length(t);
+date_removed_data.chars.wristmonitor_no_ecgs_complete = sum(compl);
+date_removed_data.chars.wristmonitor_no_ecgs_timed = sum(timed);
+date_removed_data.chars.wristmonitor_no_ecgs_complete_timed = sum(compl & timed);
 if num_ecgs > 0
-    date_removed_data.chars.watch_no_ecgs_night = sum(at_night);
-    date_removed_data.chars.watch_no_ecgs_complete_night = sum(compl & at_night);
+    date_removed_data.chars.wristmonitor_no_ecgs_night = sum(at_night);
+    date_removed_data.chars.wristmonitor_no_ecgs_complete_night = sum(compl & at_night);
 else
-    date_removed_data.chars.watch_no_ecgs_night = 0;
-    date_removed_data.chars.watch_no_ecgs_complete_night = 0;
+    date_removed_data.chars.wristmonitor_no_ecgs_night = 0;
+    date_removed_data.chars.wristmonitor_no_ecgs_complete_night = 0;
 end
-date_removed_data.chars.watch_no_time_opportunities = counter;
+date_removed_data.chars.wristmonitor_no_time_opportunities = counter;
 if ~isempty(t)
-    date_removed_data.chars.watch_time_bet_first_last_ecg = round(seconds(t(end)-t(1)));
-    date_removed_data.chars.watch_time_bet_first_last_complete_ecg = round(seconds(t(find(compl,1,'last'))-t(find(compl,1,'first'))));
+    date_removed_data.chars.wristmonitor_time_bet_first_last_ecg = round(seconds(t(end)-t(1)));
+    date_removed_data.chars.wristmonitor_time_bet_first_last_complete_ecg = round(seconds(t(find(compl,1,'last'))-t(find(compl,1,'first'))));
 else
-    date_removed_data.chars.watch_time_bet_first_last_ecg = nan;
-    date_removed_data.chars.watch_time_bet_first_last_complete_ecg = nan;
+    date_removed_data.chars.wristmonitor_time_bet_first_last_ecg = nan;
+    date_removed_data.chars.wristmonitor_time_bet_first_last_complete_ecg = nan;
 end
-date_removed_data.chars.watch_time_bet_first_last_ibi = round(seconds(date_removed_data.ibis.t(end)-date_removed_data.ibis.t(1)));
-date_removed_data.chars.watch_prop_ibi_interp = 0.1*round(10*100*mean(date_removed_data.ibi_analysis.ibi_class>0));
-date_removed_data.chars.watch_prop_ibi_no_arr = 0.1*round(10*100*mean(date_removed_data.ibi_analysis.ibi_class==1)/mean(date_removed_data.ibi_analysis.ibi_class>0));
-date_removed_data.chars.watch_prop_ibi_poss_arr = 0.1*round(10*100*mean(date_removed_data.ibi_analysis.ibi_class==2)/mean(date_removed_data.ibi_analysis.ibi_class>0));
+date_removed_data.chars.wristmonitor_time_bet_first_last_ibi = round(seconds(date_removed_data.ibis.t(end)-date_removed_data.ibis.t(1)));
+date_removed_data.chars.wristmonitor_prop_ibi_interp = 0.1*round(10*100*mean(date_removed_data.ibi_analysis.ibi_class>0));
+date_removed_data.chars.wristmonitor_prop_ibi_no_arr = 0.1*round(10*100*mean(date_removed_data.ibi_analysis.ibi_class==1)/mean(date_removed_data.ibi_analysis.ibi_class>0));
+date_removed_data.chars.wristmonitor_prop_ibi_poss_arr = 0.1*round(10*100*mean(date_removed_data.ibi_analysis.ibi_class==2)/mean(date_removed_data.ibi_analysis.ibi_class>0));
 ibi_night_log = rem(hours(date_removed_data.ibi_analysis.t_start),24) >= 22 | ...
     rem(hours(date_removed_data.ibi_analysis.t_end),24) <= 6;
-date_removed_data.chars.watch_prop_ibi_interp_night = 0.1*round(10*100*mean(date_removed_data.ibi_analysis.ibi_class(ibi_night_log)>0));
-date_removed_data.chars.watch_prop_ibi_interp_day = 0.1*round(10*100*mean(date_removed_data.ibi_analysis.ibi_class(~ibi_night_log)>0));
+date_removed_data.chars.wristmonitor_prop_ibi_interp_night = 0.1*round(10*100*mean(date_removed_data.ibi_analysis.ibi_class(ibi_night_log)>0));
+date_removed_data.chars.wristmonitor_prop_ibi_interp_day = 0.1*round(10*100*mean(date_removed_data.ibi_analysis.ibi_class(~ibi_night_log)>0));
 
 % CL tags
 [no_pq, no_pq_timed, no_pq_night, no_is, no_is_timed, no_is_night] = deal(0);
@@ -721,32 +838,47 @@ for ecg_no = 1 : num_ecgs
         end
     end
 end
-date_removed_data.chars.watch_no_compl_pq_ecgs = no_pq;
-date_removed_data.chars.watch_no_compl_pq_ecgs_timed = no_pq_timed;
-date_removed_data.chars.watch_no_compl_pq_ecgs_night = no_pq_night;
-date_removed_data.chars.watch_no_compl_is_ecgs = no_is;
-date_removed_data.chars.watch_no_compl_is_ecgs_timed = no_is_timed;
-date_removed_data.chars.watch_no_compl_is_ecgs_night = no_is_night;
+date_removed_data.chars.wristmonitor_no_compl_pq_ecgs = no_pq;
+date_removed_data.chars.wristmonitor_no_compl_pq_ecgs_timed = no_pq_timed;
+date_removed_data.chars.wristmonitor_no_compl_pq_ecgs_night = no_pq_night;
+date_removed_data.chars.wristmonitor_no_compl_is_ecgs = no_is;
+date_removed_data.chars.wristmonitor_no_compl_is_ecgs_timed = no_is_timed;
+date_removed_data.chars.wristmonitor_no_compl_is_ecgs_night = no_is_night;
 
 end
 
-function date_removed_data = extract_bittium_data_characteristics(date_removed_data, sw_id, up)
-
-fprintf('\n - Extracting data characteristics')
+function bittium_data = extract_bittium_data_characteristics(bittium_data, sw_id, up)
 
 % ID
-date_removed_data.chars.sw_id = sw_id;
+bittium_data.chars.sw_id = sw_id;
 
 % Find start time
-date_removed_data.chars.chestpatch_start_time = date_removed_data.t_ecg(1);
-date_removed_data.chars.chestpatch_end_time = ceil(date_removed_data.t_ecg(end));
-date_removed_data.chars.chestpatch_durn_monitoring = date_removed_data.chars.chestpatch_end_time - date_removed_data.chars.chestpatch_start_time;
+bittium_data.chars.chestpatch_start_time = bittium_data.chestpatch_t_start;
+bittium_data.chars.chestpatch_end_time = bittium_data.chestpatch_t_end;
+bittium_data.chars.chestpatch_durn_monitoring = bittium_data.chars.chestpatch_end_time - bittium_data.chars.chestpatch_start_time;
+
+% Whether each signal available
+fields = fieldnames(bittium_data);
+if sum(strcmp(fields, 'ecg'))
+    bittium_data.chars.ecg_recorded = true;
+    bittium_data.chars.ecg_fs = bittium_data.ecg_fs;
+    bittium_data = rmfield(bittium_data, {'ecg_fs', 'chestpatch_t_end', 'chestpatch_t_start'});
+else
+    bittium_data.chars.ecg_recorded = false;
+end
+if sum(strcmp(fields, 'acc_x'))
+    bittium_data.chars.acc_recorded = true;
+    bittium_data.chars.acc_fs = bittium_data.acc_fs;
+    bittium_data = rmfield(bittium_data, 'acc_fs');
+else
+    bittium_data.chars.acc_recorded = false;
+end
 
 end
 
 function output_pulseon_arr_web_data_files(extracted_data, sw_id, up)
 
-fprintf('\n - Outputting data files')
+fprintf('\n   - Outputting PulseOn Arr web data files')
 
 % This currently outputs:
 % - ECG files (including raw signal and filtered signal)
@@ -760,133 +892,116 @@ fprintf('\n - Outputting data files')
 % - send participant-level ECG metadata to SAFER Wearables metadata
 
 % - ECG files
-fprintf('\n   - Outputting wrist ECGs')
 export_wecgs(extracted_data, sw_id, up);
 
 % - IBI files
-fprintf('\n   - Outputting wrist IBIs')
 export_wibis(extracted_data, sw_id, up);
 
 % - IBI analysis files
-fprintf('\n   - Outputting wrist IBI analysis')
 export_wibi_analysis(extracted_data, sw_id, up);
 
-
-
-
 end
 
-function output_bittium_data_files(extracted_data, sw_id, up)
+function output_bittium_data_files(matlab_filepath, sw_id, up)
 
-fprintf('\n - Outputting data files')
-
-
-do_digital = false;
-
-%% Export wrist ECGs
-
-% Refer to ECGs as: sw_###_wecg_####### (sw ID and no. secs since 00:00 on day 1)
-
-wecg_metadata_public = table;
-wecg_metadata_private = table;
-
-public_outpath = [up.curated.public_folder, 'sw_', sprintf('%03d', sw_id)];
-if ~exist(public_outpath, 'dir')
-    mkdir(public_outpath)
-end
-private_outpath = [up.curated.private_folder, 'sw_', sprintf('%03d', sw_id)];
-if ~exist(private_outpath, 'dir')
-    mkdir(private_outpath)
+%% Check whether bittium files have already been outputted in WFDB format
+% - Generate folder outpaths
+device_signal_folder = 'chestECG';
+[public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);  % subject folders
+outpaths = {public_outpath, private_outpath};
+% - check whether either of these folders are empty
+public_files = dir([public_outpath, '*.hea']);
+private_files = dir([private_outpath, '*.hea']);
+if (length(public_files) > 0) && (length(private_files) > 0) && ~up.redo_extraction
+    % skip as this has been done already
+    fprintf('\n   - Already outputted bittium files')
+    return
 end
 
-public_ecg_counter = 0;
-for ecg_no = 1 : length(extracted_data.ecg)
-    curr_ecg = extracted_data.ecg(ecg_no);
+%% Load extracted data from matlab file
+fprintf('\n   - Loading from Matlab file(s): ')
 
-    % calc no. secs since start
-    secs_since_start = seconds(curr_ecg.t);
+% identify matlab files
+matching_files = dir(matlab_filepath);
+fprintf('%d files found', length(matching_files))
 
-    % add metadata
-    wecg_metadata_private.duration(ecg_no) = (length(curr_ecg.v)-1)/curr_ecg.fs;
-    wecg_metadata_private.duration(ecg_no) = floor(10*wecg_metadata_private.duration(ecg_no))/10;  % round to 1 dp
-    wecg_metadata_private.t(ecg_no) = floor(secs_since_start);
-    
-    % only export if duration is >= 30 secs
-    if wecg_metadata_private.duration(ecg_no) < 30
-        continue
-    end
+% cycle through files
+for file_no = 1 : length(matching_files)
 
-    public_ecg_counter = public_ecg_counter + 1;
-    
-    % add more metadata
-    wecg_metadata_public.duration(public_ecg_counter) = wecg_metadata_private.duration(ecg_no);
-    wecg_metadata_public.t(public_ecg_counter) = wecg_metadata_private.t(ecg_no);
-    for tag_no = 0:11
-        eval(['wecg_metadata_private.cl_tag_' num2str(tag_no) '(ecg_no) = 0;']);
-    end
-    for s = 1 : length(curr_ecg.cl_tags)
-        curr_tag = curr_ecg.cl_tags(s);
-        eval(['wecg_metadata_private.cl_tag_' num2str(curr_tag) '(ecg_no) = 1;']);
-    end
-    
-    % obtain filename
-    filepath = ['sw_', sprintf('%03d', sw_id), '_wecg_' sprintf('%07d', floor(secs_since_start))];
-    if ~ismember('filename', wecg_metadata_private.Properties.VariableNames)
-        wecg_metadata_private.filename = strings(height(wecg_metadata_private), 1); % Initialize column
-        wecg_metadata_public.filename = strings(height(wecg_metadata_public), 1); % Initialize column
-    end
-    [wecg_metadata_public.filename(public_ecg_counter), wecg_metadata_private.filename(ecg_no)] = deal(filepath);
-    
-    % obtain signals
-    raw_ecg = curr_ecg.v;
-    filtered_ecg = curr_ecg.cl_v(:,1);
-    fs = curr_ecg.fs;
+    curr_matlab_filepath = fullfile(matching_files(file_no).folder, matching_files(file_no).name);
 
-    % save public ECG signal
-    info_str = '';
-    cd(public_outpath);
-    if do_digital
-        [raw_ecg, raw_ecg_offset, raw_ecg_bit_res] = centre_sig(raw_ecg);
-        mat2wfdb(raw_ecg, filepath, fs, raw_ecg_bit_res, 'unknown', info_str, 1, {'ECG lead I (raw)'}, -1*raw_ecg_offset, [], 1); %, 'first_time', curr_ecg.t);
-    else
-        mat2wfdb(raw_ecg, filepath, fs, [], 'unknown', info_str, [], {'ECG lead I (raw)'}); %, 'first_time', curr_ecg.t);
-    end
-    
-    % Combine signals into a matrix (each signal as a column)
-    if do_digital
-        [filtered_ecg, filtered_ecg_offset, filtered_ecg_bit_res] = centre_sig(filtered_ecg);
-        offset_matrix = [raw_ecg_offset; filtered_ecg_offset];
-        bit_res_matrix = max([raw_ecg_bit_res; filtered_ecg_bit_res]);
-    end
-    signal_matrix = [raw_ecg, [filtered_ecg; zeros(length(raw_ecg)-length(filtered_ecg),1)]];
-    
-    cd(private_outpath)
-    if do_digital
-        mat2wfdb(signal_matrix, filepath, fs, bit_res_matrix, 'unknown', info_str, 1, {'ECG lead I (raw)', 'ECG lead I (filtered)'}, -1*offset_matrix, [], 1);
-    else
-        mat2wfdb(signal_matrix, filepath, fs, [], 'unknown', info_str, [], {'ECG lead I (raw)', 'ECG lead I (filtered)'});
+    extracted_data = load(curr_matlab_filepath);
+
+    fprintf('\n   - Outputting Bittium Faros signal files for file %d', file_no)
+
+    %% Save chest ECG to WFDB format
+    if extracted_data.chestpatch_chars.ecg_recorded
+        % - Generate folder outpaths
+        device_signal_folder = 'chestECG';
+        [public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);  % subject folders
+        outpaths = {public_outpath, private_outpath};
+        % - extract ECG signal
+        raw_ecg = extracted_data.chestpatch_ecg;
+        fs = extracted_data.chestpatch_chars.ecg_fs;
+        % - create filename
+        secs_since_start = extracted_data.chestpatch_chars.chestpatch_start_time;
+        filename = ['sw_', sprintf('%03d', sw_id), '_chestECG_' sprintf('%07d', floor(secs_since_start))];
+        % - save ECG signal
+        info_str = '';
+        for outpath = outpaths
+            % change current directory to folder in which to save file
+            cd(outpath{1});
+
+            % save in WFDB format
+            mat2wfdb(raw_ecg, filename, fs, [], 'unknown', info_str, [], {'Chest ECG'});
+
+            % add line to records files
+            line_to_write = ['sw_', sprintf('%03d', sw_id), filesep, device_signal_folder, filesep, filename];
+            if contains(outpath{1}, 'public')
+                rel_records_file = up.curated.public_records_file;
+            else
+                rel_records_file = up.curated.private_records_file;
+            end
+            writelines(line_to_write, rel_records_file, WriteMode="append");
+        end
     end
 
-    % add line to records files
-    line_to_write = ['sw_', sprintf('%03d', sw_id), filesep, filepath];
-    writelines(line_to_write, up.curated.public_records_file,WriteMode="append");
-    writelines(line_to_write, up.curated.private_records_file,WriteMode="append");
+
+    %% Save chest ACC to WFDB format
+    if extracted_data.chestpatch_chars.acc_recorded
+        % - Generate folder outpaths
+        device_signal_folder = 'chestACC';
+        [public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);  % subject folders
+        outpaths = {public_outpath, private_outpath};
+        % - extract ACC signals
+        signal_matrix = [extracted_data.chestpatch_acc_x, ...
+            extracted_data.chestpatch_acc_y, ...
+            extracted_data.chestpatch_acc_z];
+        fs = extracted_data.chestpatch_chars.acc_fs;
+        % - create filename
+        secs_since_start = extracted_data.chestpatch_chars.chestpatch_start_time;
+        filename = ['sw_', sprintf('%03d', sw_id), '_chestACC_' sprintf('%07d', floor(secs_since_start))];
+        % - save ECG signal
+        info_str = '';
+        for outpath = outpaths
+            % change current directory to folder in which to save file
+            cd(outpath{1});
+
+            % save in WFDB format
+            mat2wfdb(signal_matrix, filename, fs, [], 'unknown', info_str, [], {'Chest ACCx', 'Chest ACCy', 'Chest ACCz'});
+
+            % add line to records files
+            line_to_write = ['sw_', sprintf('%03d', sw_id), filesep, device_signal_folder, filesep, filename];
+            if contains(outpath{1}, 'public')
+                rel_records_file = up.curated.public_records_file;
+            else
+                rel_records_file = up.curated.private_records_file;
+            end
+            writelines(line_to_write, rel_records_file, WriteMode="append");
+        end
+    end
 
 end
-
-%% Export wrist ECG metadata
-
-% rearrange vars
-wecg_metadata_public = movevars(wecg_metadata_public,"filename",'Before',"duration");
-wecg_metadata_private = movevars(wecg_metadata_private,"filename",'Before',"duration");
-
-cd(public_outpath);
-filename = ['sw_', sprintf('%03d', sw_id), '_wecg_metadata.csv'];
-writetable(wecg_metadata_public, filename);
-
-cd(private_outpath);
-filename = ['sw_', sprintf('%03d', sw_id), '_wecg_metadata.csv'];
-writetable(wecg_metadata_private, filename);
 
 end
 
@@ -894,15 +1009,30 @@ function export_wibi_analysis(data, sw_id, up)
 
 % Export wrist IBI analysis to a CSV annotation file
 
+% Generate save folders
+device_signal_folder = 'wristmonitorIBI';
+[public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);
+
+% Generate save filename
+filename = sprintf('sw_%03d_wristmonitorIBIanalysis.csv', sw_id);
+
+% skip if already done
+already_done = true;
+if ~exist(fullfile(private_outpath, filename), 'file')
+    already_done = false;
+end
+if already_done && ~up.redo_extraction
+    fprintf('\n     - Already outputted wrist IBI analysis')
+    return
+end
+
+fprintf('\n     - Outputting wrist IBI analysis')
+
 % Obtain IBIs
-T = table(seconds(data.ibi_analysis.t_start), seconds(data.ibi_analysis.t_end), data.ibi_analysis.ibi_class, ...
+T = table(seconds(data.wristmonitor_ibi_analysis.t_start), seconds(data.wristmonitor_ibi_analysis.t_end), data.wristmonitor_ibi_analysis.ibi_class, ...
     'VariableNames', {'Start Time (s)', 'End Time (s)', 'IBI class'}); % Create a table
 
-% Generate filename
-filename = sprintf('sw_%03d_wibi_analysis.csv', sw_id);
-
 % Write CSV file to both public and private datasets
-[public_outpath, private_outpath] = generate_outpaths(sw_id, up);
 writetable(T, fullfile(private_outpath, filename));
 
 fprintf('\n     - CSV files of IBI analysis saved: %s\n', filename);
@@ -913,16 +1043,33 @@ function export_wibis(data, sw_id, up)
 
 % Export wrist IBIs to a CSV annotation file
 
+% Generate save folders
+device_signal_folder = 'wristmonitorIBI';
+[public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);
+paths = {public_outpath, private_outpath};
+
+% Generate save filename
+filename = sprintf('sw_%03d_wristmonitorIBI.csv', sw_id);
+
+% skip if already done
+already_done = true;
+for path_no = 1:length(paths)
+    if ~exist(fullfile(paths{path_no}, filename), 'file')
+        already_done = false;
+    end
+end
+if already_done && ~up.redo_extraction
+    fprintf('\n     - Already outputted wrist IBIs')
+    return
+end
+
+fprintf('\n     - Outputting wrist IBIs')
+
 % Obtain IBIs
-T = table(seconds(data.ibis.t), data.ibis.v, ...
+T = table(seconds(data.wristmonitor_ibis.t), data.wristmonitor_ibis.v, ...
     'VariableNames', {'Time (s)', 'IBI (ms)'}); % Create a table
 
-% Generate filename
-filename = sprintf('sw_%03d_wibis.csv', sw_id);
-
 % Write CSV file to both public and private datasets
-[public_outpath, private_outpath] = generate_outpaths(sw_id, up);
-paths = {public_outpath, private_outpath};
 for path_no = 1:length(paths)
     writetable(T, fullfile(paths{path_no}, filename));
 end
@@ -931,24 +1078,34 @@ fprintf('\n     - CSV files of IBIs saved: %s\n', filename);
 
 end
 
-
 function export_wecgs(extracted_data, sw_id, up)
 
 do_digital = false;
 
 %% Export wrist ECGs
 
-% Refer to ECGs as: sw_###_wecg_####### (sw ID and no. secs since 00:00 on day 1)
+% Refer to ECGs as: sw_###_wristmonitorECG_####### (sw ID and no. secs since 00:00 on day 1)
 
 wecg_metadata_public = table;
 wecg_metadata_private = table;
 
-[public_outpath, private_outpath] = generate_outpaths(sw_id, up);
+device_signal_folder = 'wristmonitorECG';
+[public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);
+
+public_files = dir([public_outpath, '*.hea']);
+private_files = dir([private_outpath, '*.hea']);
+if (length(public_files) > 0) && (length(private_files) > 0) && ~up.redo_extraction
+    % skip as this has been done already
+    fprintf('\n     - Already outputted wrist ECGs')
+    return
+end
+
+fprintf('\n     - Outputting wrist ECGs')
 
 public_ecg_counter = 0;
-if ~isempty(fieldnames(extracted_data.ecg))
-    for ecg_no = 1 : length(extracted_data.ecg)
-        curr_ecg = extracted_data.ecg(ecg_no);
+if ~isempty(fieldnames(extracted_data.wristmonitor_ecg))
+    for ecg_no = 1 : length(extracted_data.wristmonitor_ecg)
+        curr_ecg = extracted_data.wristmonitor_ecg(ecg_no);
 
         % calc no. secs since start
         secs_since_start = seconds(curr_ecg.t);
@@ -979,8 +1136,8 @@ if ~isempty(fieldnames(extracted_data.ecg))
         end
 
         % obtain filename
-        filepath_raw = ['sw_', sprintf('%03d', sw_id), '_wecg_' sprintf('%07d', floor(secs_since_start))];
-        filepath_filt = ['sw_', sprintf('%03d', sw_id), '_wecg_' sprintf('%07d', floor(secs_since_start)), '_filt'];
+        filepath_raw = ['sw_', sprintf('%03d', sw_id), '_wristmonitorECG_' sprintf('%07d', floor(secs_since_start))];
+        filepath_filt = ['sw_', sprintf('%03d', sw_id), '_wristmonitorECG_' sprintf('%07d', floor(secs_since_start)), '_filt'];
         if ~ismember('filename', wecg_metadata_private.Properties.VariableNames)
             wecg_metadata_private.filename = strings(height(wecg_metadata_private), 1); % Initialize column
             wecg_metadata_public.filename = strings(height(wecg_metadata_public), 1); % Initialize column
@@ -1026,6 +1183,12 @@ if ~isempty(fieldnames(extracted_data.ecg))
             mat2wfdb(filt_ecgs, filepath_filt, fs_ds, [], 'unknown', info_str, [], filt_ecg_sig_names); %, 'first_time', curr_ecg.t);
         end
 
+        % add line to records files (for public files)
+        line_to_write = ['sw_', sprintf('%03d', sw_id), filesep, device_signal_folder, filesep, filepath_raw];
+        writelines(line_to_write, up.curated.public_records_file,WriteMode="append");
+        line_to_write = ['sw_', sprintf('%03d', sw_id), filesep, device_signal_folder, filesep, filepath_filt];
+        writelines(line_to_write, up.curated.public_records_file,WriteMode="append");
+        
         % Combine signals into a matrix (each signal as a column)
         if do_digital
             [filtered_ecg, filtered_ecg_offset, filtered_ecg_bit_res] = centre_sig(filtered_ecg);
@@ -1033,7 +1196,8 @@ if ~isempty(fieldnames(extracted_data.ecg))
             bit_res_matrix = max([raw_ecg_bit_res; filtered_ecg_bit_res]);
         end
         signal_matrix = [raw_ecg, [filtered_ecg; zeros(length(raw_ecg)-length(filtered_ecg),1)]];
-
+        
+        % save private ECG signal
         cd(private_outpath)
         if do_digital
             mat2wfdb(signal_matrix, filepath_raw, fs, bit_res_matrix, 'unknown', info_str, 1, {'ECG lead I (raw)', 'ECG lead I (filtered)'}, -1*offset_matrix, [], 1);
@@ -1041,15 +1205,13 @@ if ~isempty(fieldnames(extracted_data.ecg))
             mat2wfdb(signal_matrix, filepath_raw, fs, [], 'unknown', info_str, [], {'ECG lead I (raw)', 'ECG lead I (filtered)'});
             mat2wfdb(filt_ecgs, filepath_filt, fs_ds, [], 'unknown', info_str, [], filt_ecg_sig_names);
         end
-
-        % add line to records files
-        line_to_write = ['sw_', sprintf('%03d', sw_id), filesep, filepath_raw];
-        writelines(line_to_write, up.curated.public_records_file,WriteMode="append");
-        writelines(line_to_write, up.curated.private_records_file,WriteMode="append");
-        line_to_write = ['sw_', sprintf('%03d', sw_id), filesep, filepath_filt];
-        writelines(line_to_write, up.curated.public_records_file,WriteMode="append");
-        writelines(line_to_write, up.curated.private_records_file,WriteMode="append");
         
+        % add line to records files (for private files)
+        line_to_write = ['sw_', sprintf('%03d', sw_id), filesep, device_signal_folder, filesep, filepath_raw];
+        writelines(line_to_write, up.curated.private_records_file,WriteMode="append");
+        line_to_write = ['sw_', sprintf('%03d', sw_id), filesep, device_signal_folder, filesep, filepath_filt];
+        writelines(line_to_write, up.curated.private_records_file,WriteMode="append");
+
     end
 end
 
@@ -1062,11 +1224,11 @@ if ~isempty(wecg_metadata_public)
     wecg_metadata_private = movevars(wecg_metadata_private,"filename",'Before',"duration");
 
     cd(public_outpath);
-    filename = ['sw_', sprintf('%03d', sw_id), '_wecg_metadata.csv'];
+    filename = ['sw_', sprintf('%03d', sw_id), '_wristmonitorECG_metadata.csv'];
     writetable(wecg_metadata_public, filename);
 
     cd(private_outpath);
-    filename = ['sw_', sprintf('%03d', sw_id), '_wecg_metadata.csv'];
+    filename = ['sw_', sprintf('%03d', sw_id), '_wristmonitorECG_metadata.csv'];
     writetable(wecg_metadata_private, filename);
 
 end
@@ -1119,13 +1281,13 @@ function filtered_ecg = bandpass_ecg(raw_ecg, fs, low_cutoff, high_cutoff, ds_fa
 
 end
 
-function [public_outpath, private_outpath] = generate_outpaths(sw_id, up)
+function [public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up)
 
-public_outpath = [up.curated.public_folder, 'sw_', sprintf('%03d', sw_id)];
+public_outpath = [up.curated.public_folder, 'sw_', sprintf('%03d', sw_id), filesep, device_signal_folder, filesep];
 if ~exist(public_outpath, 'dir')
     mkdir(public_outpath)
 end
-private_outpath = [up.curated.private_folder, 'sw_', sprintf('%03d', sw_id)];
+private_outpath = [up.curated.private_folder, 'sw_', sprintf('%03d', sw_id), filesep, device_signal_folder, filesep];
 if ~exist(private_outpath, 'dir')
     mkdir(private_outpath)
 end
@@ -1249,5 +1411,20 @@ writetable(all_metadata, filename);
 cd(up.curated.private_folder);
 writetable(all_metadata, filename);
 save(strrep(filename, '.csv', '.mat'), 'all_metadata')
+
+end
+
+function subj_details = extract_subject_details(comb_qualtrics, curr_comb_qualtrics_row, link_key)
+
+% find pulseon arr web filename
+subj_details.pulseonarr_systemid = comb_qualtrics.pulseonarr_systemID{curr_comb_qualtrics_row};
+subj_details.sw_id = identify_sw_id(comb_qualtrics.studyID(curr_comb_qualtrics_row), link_key);
+if subj_details.sw_id ~= comb_qualtrics.sw_id(curr_comb_qualtrics_row)
+    error('These should be the same')
+end
+subj_details.start_date = comb_qualtrics.Date_deb(curr_comb_qualtrics_row);
+subj_details.end_date = comb_qualtrics.Date_fin(curr_comb_qualtrics_row);
+subj_details.curr_bittium_folder = comb_qualtrics.bittium_folder(curr_comb_qualtrics_row);
+subj_details.clock_change_log = subj_details.start_date<datetime(2024,10,27) & subj_details.end_date>=datetime(2024,10,27);
 
 end
