@@ -125,7 +125,7 @@ end
 
 %% Analysis settings
 up.superfluous_tol = 60*60*24; % in secs, the time delay between IBIs which indicates superfluous data.
-up.redo_extraction = false;
+up.redo_extraction = true;
 up.timed_ecg_tols = [60*-1, 60*5];
 
 end
@@ -181,7 +181,6 @@ curr_bittium_folder_path = [up.paths.raw.bittium_folder, num2str(subj_details.cu
 bittium_edf = identify_device_files_in_folder_and_subfolders(curr_bittium_folder_path, '.EDF');
 
 % cycle through EDF files
-all_T = struct;
 for file_no = 1:length(bittium_edf)
 
     fprintf('\n     - Importing from file: %s', bittium_edf(file_no).name)
@@ -268,39 +267,41 @@ conn = sqlite(pulseon_ohr_path);
 tablename = 'ContinuousData';
 cont_data = sqlread(conn,tablename);
 
+% convert timestamps from int to double
+cont_data.timestamp = double(cont_data.timestamp);
+
 % remove superfluous columns
 cont_data = removevars(cont_data, ["id", "rssi", "savetime"]);
 
 % remove data from office before sending device
 cont_data = cont_data(cont_data.timestamp < 1000000000000, :); % when the timestamps are above this value they represent real dates, which were only obtained in the office before the device was turned off.
 
-% exclude any periods which have a duration of < 10 mins
-els = find(cont_data.running_counter==0);
+% identify els marking start and end of periods
+els = [1; find(diff(cont_data.timestamp)<0)+1; height(cont_data)+1];
 start_els = els(1:end-1);
 end_els = els(2:end)-1;
-keep_period = true(length(start_els),1);
+% calculate durations of periods
 for period_no = 1 : length(start_els)
     period_start = start_els(period_no);
     period_end = end_els(period_no);
-    period_durn_mins = double(cont_data.timestamp(period_end)-cont_data.timestamp(period_start))/(1000*60);
-    if period_durn_mins < 10
-        keep_period(period_no) = false;
-    end
+    period_durns_mins(period_no) = double(cont_data.timestamp(period_end)-cont_data.timestamp(period_start))/(1000*60);
 end
-start_els = start_els(keep_period);
-end_els = end_els(keep_period);
 
-% check that there is only one period
+% check that there is only one period, and if not, select the period with
+% the longest duration.
 if length(start_els)>1
-    error('havent accounted for multiple periods')
+    [~,rel_el] = max(period_durns_mins);
+    start_els = start_els(rel_el);
+    end_els = end_els(rel_el);
 end
 
 % retain only data from this period
+fprintf('\n         - Extracting period of duration %.1f days', (cont_data.timestamp(end_els)-cont_data.timestamp(start_els))/(1000*60*60*24) )
 cont_data = cont_data(start_els:end_els,:);
 
 % adjust timings to be relative to start of this period (we don't have absolute timestamps)
 fprintf('\n         - Resetting timestamps')
-cont_data.t_secs = double(cont_data.timestamp)/1000;
+cont_data.t_secs = cont_data.timestamp./1000;
 cont_data = removevars(cont_data, "timestamp");
 cont_data = movevars(cont_data, 't_secs', 'Before', 1);
 cont_data.t_secs = cont_data.t_secs - cont_data.t_secs(1);
@@ -399,8 +400,6 @@ end
 
 function extract_pulseon_ohr_data(subj_details, up)
 
-fprintf('\n   - Extracting PulseOn OHR data')
-
 %% Check whether PulseOn OHR data has already been imported
 % construct matlab filepath (i.e. interim file in which to save chestpatch data)
 matlab_filepath = [up.curated.private_folder, 'sw_', sprintf('%03d', subj_details.sw_id), '_wristband*.mat'];
@@ -438,7 +437,6 @@ curr_bittium_folder_path = [root_folder, subj_details.pulseonohr_folder, filesep
 pulseonohr_sqlite = identify_device_files_in_folder_and_subfolders(curr_bittium_folder_path, '.sqlite');
 
 % cycle through sqlite files
-all_T = struct;
 for file_no = 1:length(pulseonohr_sqlite)
 
     fprintf('\n     - Importing from file: %s', pulseonohr_sqlite(file_no).name)
@@ -1144,8 +1142,8 @@ device_signal_folder = 'wristband';
 [public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);  % subject folders
 outpaths = {public_outpath, private_outpath};
 % - check whether either of these folders are empty
-public_files = dir([public_outpath, '*.hea']);
-private_files = dir([private_outpath, '*.hea']);
+public_files = dir([public_outpath, '*.csv']);
+private_files = dir([private_outpath, '*.csv']);
 if (length(public_files) > 0) && (length(private_files) > 0) && ~up.redo_extraction
     % skip as this has been done already
     fprintf('\n   - Already outputted PulseOn OHR files')
