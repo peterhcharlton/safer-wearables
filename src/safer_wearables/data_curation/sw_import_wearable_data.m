@@ -15,7 +15,7 @@ fprintf('\n - Importing link key')
 link_key = readtable(up.paths.raw.link);
 
 %% Cycle through each subject
-for curr_comb_qualtrics_row = 1 : length(comb_qualtrics.studyID)
+for curr_comb_qualtrics_row = 1 : length(comb_qualtrics.studyID) % change
 
     fprintf('\n - Subj no. %d: ', curr_comb_qualtrics_row)
 
@@ -38,7 +38,7 @@ for curr_comb_qualtrics_row = 1 : length(comb_qualtrics.studyID)
     end
     
     %% Extract Bittium Faros data
-    do_this = 1;
+    do_this = 0;
     if do_this
         extract_bittium_faros_data(subj_details, up);
     end
@@ -47,7 +47,10 @@ for curr_comb_qualtrics_row = 1 : length(comb_qualtrics.studyID)
     do_this = 0;
 
     %% Extract PulseOn OHR data
-    do_this = 0;
+    do_this = 1;
+    if do_this
+        extract_pulseon_ohr_data(subj_details, up);
+    end
 
 end
 
@@ -122,7 +125,7 @@ end
 
 %% Analysis settings
 up.superfluous_tol = 60*60*24; % in secs, the time delay between IBIs which indicates superfluous data.
-up.redo_extraction = false;
+up.redo_extraction = true;
 up.timed_ecg_tols = [60*-1, 60*5];
 
 end
@@ -174,27 +177,10 @@ if isempty(subj_details.curr_bittium_folder) || isnan(subj_details.curr_bittium_
 end
 curr_bittium_folder_path = [up.paths.raw.bittium_folder, num2str(subj_details.curr_bittium_folder), filesep];
 
-% identify bittium edf file (assuming the files are not in a subfolder)
-bittium_edf = identify_bittium_edfs_in_folder(curr_bittium_folder_path);
-% - search within subfolders too
-subfolders = dir(curr_bittium_folder_path);
-subfolders = subfolders([subfolders.isdir] & ~startsWith({subfolders.name}, '.'));
-for subfolder_no = 1 : length(subfolders)
-    curr_subfolder = [subfolders(subfolder_no).folder, filesep, subfolders(subfolder_no).name, filesep];
-    curr_edf_files = identify_bittium_edfs_in_folder(curr_subfolder);
-    if ~isempty(curr_edf_files)
-        bittium_edf = [bittium_edf; curr_edf_files];
-    end
-end
-fprintf(' %d files identified', length(bittium_edf))
-
-% % check whether there are multiple files
-% if length(bittium_edf) > 1
-%     error('havent accounted for multiple EDFs')
-% end
+% identify bittium edf files in this folder and any subfolders
+bittium_edf = identify_device_files_in_folder_and_subfolders(curr_bittium_folder_path, '.EDF');
 
 % cycle through EDF files
-all_T = struct;
 for file_no = 1:length(bittium_edf)
 
     fprintf('\n     - Importing from file: %s', bittium_edf(file_no).name)
@@ -226,12 +212,28 @@ for file_no = 1:length(bittium_edf)
     % save to matlab file
     fprintf('\n     - Saving to Matlab file')
     new_matlab_filepath = strrep(matlab_filepath, '*.mat', [num2str(file_no), '.mat']);
-    save_bittium_to_file(output_data, new_matlab_filepath, up);
+    save_device_data_to_file(output_data, new_matlab_filepath, 'chestpatch', up);
 
     clear T T2 signals_present bittium_edf_path
 
 end
 
+end
+
+function device_files = identify_device_files_in_folder_and_subfolders(curr_folder_path, ext)
+% identify bittium edf file (assuming the files are not in a subfolder)
+device_files = identify_device_files_in_folder(curr_folder_path, ext);
+% - search within subfolders too
+subfolders = dir(curr_folder_path);
+subfolders = subfolders([subfolders.isdir] & ~startsWith({subfolders.name}, '.') & ~strcmp({subfolders.name}, 'archive'));
+for subfolder_no = 1 : length(subfolders)
+    curr_subfolder = [subfolders(subfolder_no).folder, filesep, subfolders(subfolder_no).name, filesep];
+    curr_edf_files = identify_device_files_in_folder(curr_subfolder, ext);
+    if ~isempty(curr_edf_files)
+        device_files = [device_files; curr_edf_files];
+    end
+end
+fprintf(' %d files identified', length(device_files))
 end
 
 function T = import_data_from_bittium_edf(bittium_edf_path, signals_present)
@@ -254,6 +256,58 @@ T = removevars(T, "Record Time");
 if length(unique(diff(T.t))) ~= 1
     error('data not continuous')
 end
+
+end
+
+function T = import_data_from_pulseonohr_sqlite(pulseon_ohr_path)
+
+% import data from PulseOn OHR file
+fprintf('\n         - Reading PulseOn OHR file')
+conn = sqlite(pulseon_ohr_path);
+tablename = 'ContinuousData';
+cont_data = sqlread(conn,tablename);
+
+% convert timestamps from int to double
+cont_data.timestamp = double(cont_data.timestamp);
+
+% remove superfluous columns
+cont_data = removevars(cont_data, ["id", "rssi", "savetime"]);
+
+% remove data from office before sending device
+cont_data = cont_data(cont_data.timestamp < 1000000000000, :); % when the timestamps are above this value they represent real dates, which were only obtained in the office before the device was turned off.
+
+% identify els marking start and end of periods
+els = [1; find(diff(cont_data.timestamp)<0)+1; height(cont_data)+1];
+start_els = els(1:end-1);
+end_els = els(2:end)-1;
+% calculate durations of periods
+for period_no = 1 : length(start_els)
+    period_start = start_els(period_no);
+    period_end = end_els(period_no);
+    period_durns_mins(period_no) = double(cont_data.timestamp(period_end)-cont_data.timestamp(period_start))/(1000*60);
+end
+
+% check that there is only one period, and if not, select the period with
+% the longest duration.
+if length(start_els)>1
+    [~,rel_el] = max(period_durns_mins);
+    start_els = start_els(rel_el);
+    end_els = end_els(rel_el);
+end
+
+% retain only data from this period
+fprintf('\n         - Extracting period of duration %.1f days', (cont_data.timestamp(end_els)-cont_data.timestamp(start_els))/(1000*60*60*24) )
+cont_data = cont_data(start_els:end_els,:);
+
+% adjust timings to be relative to start of this period (we don't have absolute timestamps)
+fprintf('\n         - Resetting timestamps')
+cont_data.t_secs = cont_data.timestamp./1000;
+cont_data = removevars(cont_data, "timestamp");
+cont_data = movevars(cont_data, 't_secs', 'Before', 1);
+cont_data.t_secs = cont_data.t_secs - cont_data.t_secs(1);
+
+% convert to struct
+T = table2struct(cont_data,"ToScalar",true);
 
 end
 
@@ -297,20 +351,20 @@ T2 = rmfield(T2, old_names);
 
 end
 
-function bittium_edf = identify_bittium_edfs_in_folder(curr_bittium_folder_path)
+function rel_files = identify_device_files_in_folder(curr_folder_path, ext)
 
 % identify files with EDF extension
-bittium_edf = dir([curr_bittium_folder_path, '*.EDF']);
+rel_files = dir([curr_folder_path, '*', ext]);
 
 % remove files starting with a '.' (which seem to be present on external drive)
-is_valid_entry = true(size(bittium_edf));
-for i = 1:numel(bittium_edf)
+is_valid_entry = true(size(rel_files));
+for i = 1:numel(rel_files)
     % Check if the first character of the filename is a dot '.'
-    if startsWith(bittium_edf(i).name, '.')
+    if startsWith(rel_files(i).name, '.')
         is_valid_entry(i) = false;
     end
 end
-bittium_edf = bittium_edf(is_valid_entry);
+rel_files = rel_files(is_valid_entry);
 
 end
 
@@ -340,6 +394,71 @@ signals_present.accel = false;
 if contains(line, 'accel')
     signals_present.accel = true;
     signals_present.array = [signals_present.array, "Accelerometer_X", "Accelerometer_Y", "Accelerometer_Z"];
+end
+
+end
+
+function extract_pulseon_ohr_data(subj_details, up)
+
+%% Check whether PulseOn OHR data has already been imported
+% construct matlab filepath (i.e. interim file in which to save chestpatch data)
+matlab_filepath = [up.curated.private_folder, 'sw_', sprintf('%03d', subj_details.sw_id), '_wristband*.mat'];
+% check whether this exists
+matching_files = dir(matlab_filepath);
+if ~isempty(matching_files) && ~up.redo_extraction
+    extract_from_raw_files = false;
+else
+    extract_from_raw_files = true;
+end
+
+%% Extract data from raw bittium files (if required)
+if extract_from_raw_files
+    fprintf('\n   - Extracting PulseOn OHR data')
+    extract_from_raw_pulseonohr_files(subj_details, matlab_filepath, up);
+end
+
+%% output data files
+output_pulseon_ohr_files(matlab_filepath, subj_details.sw_id, up);
+
+end
+
+function extract_from_raw_pulseonohr_files(subj_details, matlab_filepath, up)
+
+%% Identify PulseOn OHR files
+fprintf('\n     - Identifying PulseOn OHR file(s):')
+% - identify folder for raw data
+if isempty(subj_details.pulseonohr_folder) % || isnan(subj_details.pulseonohr_folder)
+    return
+end
+root_folder = up.paths.raw.pulseonohr_signals_folder;
+curr_bittium_folder_path = [root_folder, subj_details.pulseonohr_folder, filesep];
+
+% identify pulseon onhr files in this folder and any subfolders
+pulseonohr_sqlite = identify_device_files_in_folder_and_subfolders(curr_bittium_folder_path, '.sqlite');
+
+% cycle through sqlite files
+for file_no = 1:length(pulseonohr_sqlite)
+
+    fprintf('\n     - Importing from file: %s', pulseonohr_sqlite(file_no).name)
+
+    % - construct filepath
+    pulseonohr_sqlite_path = [pulseonohr_sqlite(file_no).folder, filesep, pulseonohr_sqlite(file_no).name];
+    
+    % - import data from sqlite
+    fprintf('\n       - Importing data')
+    T = import_data_from_pulseonohr_sqlite(pulseonohr_sqlite_path);
+
+    % extract data characteristics
+    fprintf('; Extracting data characteristics')
+    output_data = extract_pulseonohr_data_characteristics(T, subj_details.sw_id, up);
+
+    % save to matlab file
+    fprintf('\n     - Saving to Matlab file')
+    new_matlab_filepath = strrep(matlab_filepath, '*.mat', [num2str(file_no), '.mat']);
+    save_device_data_to_file(output_data, new_matlab_filepath, 'wristband', up);
+
+    clear T T2 signals_present bittium_edf_path
+
 end
 
 end
@@ -425,7 +544,7 @@ save(filepath, 'wristmonitor_*')
 
 end
 
-function save_bittium_to_file(output_data, filepath, up)
+function save_device_data_to_file(output_data, filepath, device_name, up)
 
 fields = fieldnames(output_data);
 fields = fields(~strcmp(fields, 'chars'));
@@ -435,13 +554,13 @@ for field_no = 1 : length(fields)
     % check whether can be stored as integers, and if so, convert it
     curr_var = convert_to_integer_array(curr_var);
     % store
-    eval(['chestpatch_' curr_field ' = curr_var;']);
+    eval([device_name '_' curr_field ' = curr_var;']);
     clear curr_var
 end
 
-chestpatch_chars = output_data.chars;
+eval([device_name '_chars = output_data.chars;'])
 
-save(filepath, 'chestpatch_*')
+save(filepath, [device_name, '_*'])
 
 end
 
@@ -847,6 +966,16 @@ date_removed_data.chars.wristmonitor_no_compl_is_ecgs_night = no_is_night;
 
 end
 
+function pulseonohr_data = extract_pulseonohr_data_characteristics(pulseonohr_data, sw_id, up)
+
+% ID
+pulseonohr_data.chars.sw_id = sw_id;
+
+% Find duration
+pulseonohr_data.chars.wristband_durn_monitoring = max(pulseonohr_data.t_secs)-min(pulseonohr_data.t_secs);
+
+end
+
 function bittium_data = extract_bittium_data_characteristics(bittium_data, sw_id, up)
 
 % ID
@@ -999,6 +1128,76 @@ for file_no = 1 : length(matching_files)
             end
             writelines(line_to_write, rel_records_file, WriteMode="append");
         end
+    end
+
+end
+
+end
+
+function output_pulseon_ohr_files(matlab_filepath, sw_id, up)
+
+%% Check whether bittium files have already been outputted in WFDB format
+% - Generate folder outpaths
+device_signal_folder = 'wristband';
+[public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);  % subject folders
+outpaths = {public_outpath, private_outpath};
+% - check whether either of these folders are empty
+public_files = dir([public_outpath, '*.csv']);
+private_files = dir([private_outpath, '*.csv']);
+if (length(public_files) > 0) && (length(private_files) > 0) && ~up.redo_extraction
+    % skip as this has been done already
+    fprintf('\n   - Already outputted PulseOn OHR files')
+    return
+end
+
+%% Load extracted data from matlab file
+fprintf('\n   - Loading from Matlab file(s): ')
+
+% identify matlab files
+matching_files = dir(matlab_filepath);
+fprintf('%d files found', length(matching_files))
+
+if length(matching_files) > 1
+    error('havent handled multiple PulseOn OHR files')
+end
+
+% cycle through files
+for file_no = 1 : length(matching_files)
+    
+    fprintf('\n   - Outputting Wristband files for file %d', file_no)
+
+    % load data from matlab file
+    curr_matlab_filepath = fullfile(matching_files(file_no).folder, matching_files(file_no).name);
+    extracted_data = load(curr_matlab_filepath);
+
+    % remove chars
+    extracted_data = rmfield(extracted_data, 'wristband_chars');
+
+    % remove name prefixes
+    fields = fieldnames(extracted_data);
+    for field_no = 1 : length(fields)
+        curr_field = fields{field_no};
+        extracted_data.(strrep(curr_field, 'wristband_', '')) = extracted_data.(curr_field);
+    end
+    extracted_data = rmfield(extracted_data, fields);
+
+    % convert to matrix
+    T = struct2table(extracted_data);
+    T = movevars(T, 't_secs', 'Before', 1);
+
+    % - Generate folder outpaths
+    device_signal_folder = 'wristband';
+    [public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);  % subject folders
+    outpaths = {public_outpath, private_outpath};
+    % - create filename
+    filename = ['sw_', sprintf('%03d', sw_id), '_wristband.csv'];
+    % - save data to CSV
+    for outpath = outpaths
+        % change current directory to folder in which to save file
+        cd(outpath{1});
+
+        % save to CSV
+        writetable(T, filename)
     end
 
 end
@@ -1416,15 +1615,25 @@ end
 
 function subj_details = extract_subject_details(comb_qualtrics, curr_comb_qualtrics_row, link_key)
 
-% find pulseon arr web filename
-subj_details.pulseonarr_systemid = comb_qualtrics.pulseonarr_systemID{curr_comb_qualtrics_row};
+% randomised sw_id
 subj_details.sw_id = identify_sw_id(comb_qualtrics.studyID(curr_comb_qualtrics_row), link_key);
 if subj_details.sw_id ~= comb_qualtrics.sw_id(curr_comb_qualtrics_row)
     error('These should be the same')
 end
+
+% timings
+% - start and end dates
 subj_details.start_date = comb_qualtrics.Date_deb(curr_comb_qualtrics_row);
 subj_details.end_date = comb_qualtrics.Date_fin(curr_comb_qualtrics_row);
-subj_details.curr_bittium_folder = comb_qualtrics.bittium_folder(curr_comb_qualtrics_row);
+% - whether or not the clocks changed during data collection
 subj_details.clock_change_log = subj_details.start_date<datetime(2024,10,27) & subj_details.end_date>=datetime(2024,10,27);
+
+% raw data file and folder names
+% - pulseon arr web filename
+subj_details.pulseonarr_systemid = comb_qualtrics.pulseonarr_systemID{curr_comb_qualtrics_row};
+% - bittium folder name
+subj_details.curr_bittium_folder = comb_qualtrics.bittium_folder(curr_comb_qualtrics_row);
+% - pulseon ohr folder name
+subj_details.pulseonohr_folder = num2str(comb_qualtrics.pulseonohr_folder(curr_comb_qualtrics_row));
 
 end
