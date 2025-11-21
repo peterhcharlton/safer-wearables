@@ -15,7 +15,7 @@ fprintf('\n - Importing link key')
 link_key = readtable(up.paths.raw.link);
 
 %% Cycle through each subject
-for curr_comb_qualtrics_row = 95 : length(comb_qualtrics.studyID) % change
+for curr_comb_qualtrics_row = 1 : length(comb_qualtrics.studyID) % change
 
     fprintf('\n - Subj no. %d: ', curr_comb_qualtrics_row)
 
@@ -38,7 +38,7 @@ for curr_comb_qualtrics_row = 95 : length(comb_qualtrics.studyID) % change
     end
     
     %% Extract Bittium Faros data
-    do_this = 1;
+    do_this = 0;
     if do_this
         extract_bittium_faros_data(subj_details, up);
     end
@@ -47,7 +47,7 @@ for curr_comb_qualtrics_row = 95 : length(comb_qualtrics.studyID) % change
     do_this = 0;
 
     %% Extract PulseOn OHR data
-    do_this = 0;
+    do_this = 1;
     if do_this
         extract_pulseon_ohr_data(subj_details, up);
     end
@@ -213,7 +213,7 @@ for file_no = 1:length(bittium_edf)
     % save to matlab file
     fprintf('\n     - Saving to Matlab file')
     new_matlab_filepath = strrep(matlab_filepath, '*.mat', [num2str(file_no), '.mat']);
-    save_bittium_to_file(output_data, new_matlab_filepath, up);
+    save_device_data_to_file(output_data, new_matlab_filepath, 'chestpatch', up);
 
     clear T T2 signals_present bittium_edf_path
 
@@ -265,25 +265,48 @@ function T = import_data_from_pulseonohr_sqlite(pulseon_ohr_path)
 % import data from PulseOn OHR file
 fprintf('\n         - Reading PulseOn OHR file')
 conn = sqlite(pulseon_ohr_path);
-tablename = 'AdlData';
-data = sqlread(conn,tablename);
+tablename = 'ContinuousData';
+cont_data = sqlread(conn,tablename);
 
-error('start here')
+% remove superfluous columns
+cont_data = removevars(cont_data, ["id", "rssi", "savetime"]);
 
-% check that each record is one second in duration
-if data.Properties.SampleRate ~= 1
-    error('The code below assumes the EDF DataRecordDuration is 1 sec')
+% remove data from office before sending device
+cont_data = cont_data(cont_data.timestamp < 1000000000000, :); % when the timestamps are above this value they represent real dates, which were only obtained in the office before the device was turned off.
+
+% exclude any periods which have a duration of < 10 mins
+els = find(cont_data.running_counter==0);
+start_els = els(1:end-1);
+end_els = els(2:end)-1;
+keep_period = true(length(start_els),1);
+for period_no = 1 : length(start_els)
+    period_start = start_els(period_no);
+    period_end = end_els(period_no);
+    period_durn_mins = double(cont_data.timestamp(period_end)-cont_data.timestamp(period_start))/(1000*60);
+    if period_durn_mins < 10
+        keep_period(period_no) = false;
+    end
 end
-% convert to table and rename variables
-fprintf('\n         - Re-formatting data')
-T = timetable2table(data);
-T.t = T.("Record Time");
-T = removevars(T, "Record Time");
+start_els = start_els(keep_period);
+end_els = end_els(keep_period);
 
-% check that data are continuous
-if length(unique(diff(T.t))) ~= 1
-    error('data not continuous')
+% check that there is only one period
+if length(start_els)>1
+    error('havent accounted for multiple periods')
 end
+
+% retain only data from this period
+cont_data = cont_data(start_els:end_els,:);
+
+% adjust timings to be relative to start of this period (we don't have absolute timestamps)
+fprintf('\n         - Resetting timestamps')
+cont_data.t_secs = double(cont_data.timestamp)/1000;
+cont_data = removevars(cont_data, "timestamp");
+cont_data = movevars(cont_data, 't_secs', 'Before', 1);
+cont_data.t_secs = cont_data.t_secs - cont_data.t_secs(1);
+
+% convert to struct
+T = table2struct(cont_data,"ToScalar",true);
 
 end
 
@@ -396,7 +419,6 @@ if extract_from_raw_files
 end
 
 %% output data files
-% - start with one file per original EDF file
 output_pulseon_ohr_files(matlab_filepath, subj_details.sw_id, up);
 
 end
@@ -428,23 +450,14 @@ for file_no = 1:length(pulseonohr_sqlite)
     fprintf('\n       - Importing data')
     T = import_data_from_pulseonohr_sqlite(pulseonohr_sqlite_path);
 
-    % - convert time to seconds since start date
-    fprintf('\n       - Extra steps: Removing date')
-    T.t = T.t - subj_details.start_date;
-    T.t = seconds(T.t);
-
-    % - reformat data from EDF
-    fprintf('; Reformatting data')
-    T2 = reformat_data_from_edf(T, signals_present);
-
     % extract data characteristics
     fprintf('; Extracting data characteristics')
-    output_data = extract_bittium_data_characteristics(T2, subj_details.sw_id, up);
+    output_data = extract_pulseonohr_data_characteristics(T, subj_details.sw_id, up);
 
     % save to matlab file
     fprintf('\n     - Saving to Matlab file')
     new_matlab_filepath = strrep(matlab_filepath, '*.mat', [num2str(file_no), '.mat']);
-    save_bittium_to_file(output_data, new_matlab_filepath, up);
+    save_device_data_to_file(output_data, new_matlab_filepath, 'wristband', up);
 
     clear T T2 signals_present bittium_edf_path
 
@@ -533,7 +546,7 @@ save(filepath, 'wristmonitor_*')
 
 end
 
-function save_bittium_to_file(output_data, filepath, up)
+function save_device_data_to_file(output_data, filepath, device_name, up)
 
 fields = fieldnames(output_data);
 fields = fields(~strcmp(fields, 'chars'));
@@ -543,13 +556,13 @@ for field_no = 1 : length(fields)
     % check whether can be stored as integers, and if so, convert it
     curr_var = convert_to_integer_array(curr_var);
     % store
-    eval(['chestpatch_' curr_field ' = curr_var;']);
+    eval([device_name '_' curr_field ' = curr_var;']);
     clear curr_var
 end
 
-chestpatch_chars = output_data.chars;
+eval([device_name '_chars = output_data.chars;'])
 
-save(filepath, 'chestpatch_*')
+save(filepath, [device_name, '_*'])
 
 end
 
@@ -955,6 +968,16 @@ date_removed_data.chars.wristmonitor_no_compl_is_ecgs_night = no_is_night;
 
 end
 
+function pulseonohr_data = extract_pulseonohr_data_characteristics(pulseonohr_data, sw_id, up)
+
+% ID
+pulseonohr_data.chars.sw_id = sw_id;
+
+% Find duration
+pulseonohr_data.chars.wristband_durn_monitoring = max(pulseonohr_data.t_secs)-min(pulseonohr_data.t_secs);
+
+end
+
 function bittium_data = extract_bittium_data_characteristics(bittium_data, sw_id, up)
 
 % ID
@@ -1107,6 +1130,76 @@ for file_no = 1 : length(matching_files)
             end
             writelines(line_to_write, rel_records_file, WriteMode="append");
         end
+    end
+
+end
+
+end
+
+function output_pulseon_ohr_files(matlab_filepath, sw_id, up)
+
+%% Check whether bittium files have already been outputted in WFDB format
+% - Generate folder outpaths
+device_signal_folder = 'wristband';
+[public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);  % subject folders
+outpaths = {public_outpath, private_outpath};
+% - check whether either of these folders are empty
+public_files = dir([public_outpath, '*.hea']);
+private_files = dir([private_outpath, '*.hea']);
+if (length(public_files) > 0) && (length(private_files) > 0) && ~up.redo_extraction
+    % skip as this has been done already
+    fprintf('\n   - Already outputted PulseOn OHR files')
+    return
+end
+
+%% Load extracted data from matlab file
+fprintf('\n   - Loading from Matlab file(s): ')
+
+% identify matlab files
+matching_files = dir(matlab_filepath);
+fprintf('%d files found', length(matching_files))
+
+if length(matching_files) > 1
+    error('havent handled multiple PulseOn OHR files')
+end
+
+% cycle through files
+for file_no = 1 : length(matching_files)
+    
+    fprintf('\n   - Outputting Wristband files for file %d', file_no)
+
+    % load data from matlab file
+    curr_matlab_filepath = fullfile(matching_files(file_no).folder, matching_files(file_no).name);
+    extracted_data = load(curr_matlab_filepath);
+
+    % remove chars
+    extracted_data = rmfield(extracted_data, 'wristband_chars');
+
+    % remove name prefixes
+    fields = fieldnames(extracted_data);
+    for field_no = 1 : length(fields)
+        curr_field = fields{field_no};
+        extracted_data.(strrep(curr_field, 'wristband_', '')) = extracted_data.(curr_field);
+    end
+    extracted_data = rmfield(extracted_data, fields);
+
+    % convert to matrix
+    T = struct2table(extracted_data);
+    T = movevars(T, 't_secs', 'Before', 1);
+
+    % - Generate folder outpaths
+    device_signal_folder = 'wristband';
+    [public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);  % subject folders
+    outpaths = {public_outpath, private_outpath};
+    % - create filename
+    filename = ['sw_', sprintf('%03d', sw_id), '_wristband.csv'];
+    % - save data to CSV
+    for outpath = outpaths
+        % change current directory to folder in which to save file
+        cd(outpath{1});
+
+        % save to CSV
+        writetable(T, filename)
     end
 
 end
