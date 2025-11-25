@@ -44,10 +44,13 @@ for curr_comb_qualtrics_row = 1 : length(comb_qualtrics.studyID) % change
     end
 
     %% Extract PulseOn Arr data (signals)
-    do_this = 0;
+    do_this = 1;
+    if do_this
+        extract_pulseon_arr_sys_data(subj_details, up);
+    end
 
     %% Extract PulseOn OHR data
-    do_this = 1;
+    do_this = 0;
     if do_this
         extract_pulseon_ohr_data(subj_details, up);
     end
@@ -93,7 +96,7 @@ else
 end
 up.paths.raw.pulseonarr_web_folder = [up.paths.raw.sw_transfers_folder, 'PulseOnArr_system_downloads/'];
 up.paths.raw.bittium_folder = [up.paths.raw.sw_transfers_folder, 'BittiumFaros_data_transfers/'];
-up.paths.raw.pulseonarr_signals_folder = [up.paths.raw.sw_transfers_folder, 'PulseOnArr_data_transfers/'];
+up.paths.raw.pulseonarr_signals_folder = [up.paths.raw.sw_transfers_folder, 'PulseOnArr_data_transfers/sensor_data_zips/'];
 up.paths.raw.pulseonohr_signals_folder = [up.paths.raw.sw_transfers_folder, 'PulseOnOHR_data_transfers/'];
 % - extracted qualtrics data
 up.paths.raw.combined_qualtrics = '/Users/petercharlton/Library/CloudStorage/OneDrive-UniversityofCambridge/confidential_docs/safer_wearables/qualtrics_exports/sw_combined.csv';
@@ -125,7 +128,7 @@ end
 
 %% Analysis settings
 up.superfluous_tol = 60*60*24; % in secs, the time delay between IBIs which indicates superfluous data.
-up.redo_extraction = true;
+up.redo_extraction = false;
 up.timed_ecg_tols = [60*-1, 60*5];
 
 end
@@ -256,6 +259,17 @@ T = removevars(T, "Record Time");
 if length(unique(diff(T.t))) ~= 1
     error('data not continuous')
 end
+
+end
+
+function T = import_data_from_pulseonarr_sig_file(pulseonarr_sig_filepath)
+
+% import data from PulseOn ARR file
+fprintf('\n         - Reading PulseOn ARR file')
+sig_data = readtable(pulseonarr_sig_filepath);
+
+% convert to struct
+T = table2struct(sig_data,"ToScalar",true);
 
 end
 
@@ -398,6 +412,109 @@ end
 
 end
 
+function extract_pulseon_arr_sys_data(subj_details, up)
+
+%% Check whether PulseOn ARR data has already been imported
+% construct matlab filepath (i.e. interim file in which to save chestpatch data)
+matlab_filepath = [up.curated.private_folder, 'sw_', sprintf('%03d', subj_details.sw_id), '_wristmonitorsys*.mat'];
+% check whether this exists
+matching_files = dir(matlab_filepath);
+if ~isempty(matching_files) && ~up.redo_extraction
+    extract_from_raw_files = false;
+else
+    extract_from_raw_files = true;
+end
+
+%% Extract data from raw bittium files (if required)
+if extract_from_raw_files
+    fprintf('\n   - Extracting PulseOn ARR data')
+    extract_from_raw_pulseonarrsys_files(subj_details, matlab_filepath, up);
+end
+
+%% output data files
+output_pulseon_arrsys_files(matlab_filepath, subj_details.sw_id, up);
+
+end
+
+function extract_from_raw_pulseonarrsys_files(subj_details, matlab_filepath, up)
+
+%% Identify PulseOn ARR files
+fprintf('\n     - Identifying PulseOn ARR file(s):')
+% - identify folder for raw data
+if isempty(subj_details.pulseonarr_recno)
+    return
+end
+root_folder = up.paths.raw.pulseonarr_signals_folder;
+curr_pulseonarr_folder_path = [root_folder, 'recording-', num2str(subj_details.pulseonarr_recno), '-sensor-data', filesep];
+% NB: this assumes one recording per subject
+
+% not importing ECG signals at the moment
+
+sigs = {'acc', 'ppg'};
+for sig_no = 1 : length(sigs)
+    curr_sig = sigs{sig_no};
+
+    % identify file for this sig
+    pulseonarr_sig_filepath = [curr_pulseonarr_folder_path, curr_sig, '.csv'];
+    
+    % import sig data
+    fprintf('\n     - Importing %s signal', curr_sig)
+    T = import_data_from_pulseonarr_sig_file(pulseonarr_sig_filepath);
+    
+    % remove date from timestamps
+    fprintf('; Removing date')
+    T = remove_date_from_pulseon_arr_sys(T, subj_details.start_date, up);
+
+    % fix uneven sampling
+    fprintf('; Resampling')
+    desired_fs = 25; % sampling freq for PulseOn Arr PPG and ACC signals.
+    T = fix_uneven_sampling(T, desired_fs);
+    
+    % extract data characteristics
+    fprintf('; Extracting data characteristics')
+    T = extract_pulseonarrsys_data_characteristics(T, subj_details.sw_id, up);
+
+    % save to matlab file
+    fprintf('\n     - Saving to Matlab file')
+    new_matlab_filepath = strrep(matlab_filepath, '*.mat', [upper(curr_sig), '.mat']);
+    save_device_data_to_file(T, new_matlab_filepath, ['wristmonitor' upper(curr_sig)], up);
+
+end
+
+end
+
+function T_new = fix_uneven_sampling(T, desired_fs)
+
+% at fixed fs
+T_new.t_secs = T.t(1):(1/desired_fs):T.t(end);
+T_new.t_secs = T_new.t_secs(:);
+
+% identify signals
+sigs = fieldnames(T);
+sigs = sigs(~strcmp(sigs, 't'));
+
+% cycle through each signal
+for sig_no = 1 : length(sigs)
+    curr_sig = sigs{sig_no};
+
+    % identify unreliable times (where gaps between samples were too large)
+    dt = diff(T.t);
+    gap_threshold = 0.045; % seconds (seemed reasonable on looking at a sample file)
+    unreliable_els = find(dt > gap_threshold);
+
+    % interpolate at fixed sampling freq
+    T_new.(curr_sig) = interp1(T.t, T.(curr_sig), T_new.t_secs, 'linear');
+    T_new.(curr_sig) = T_new.(curr_sig)(:);
+
+    % insert nans at unreliable times
+    for i = 1:length(unreliable_els)
+        curr_i = unreliable_els(i);
+        T_new.(curr_sig)(T_new.t_secs > T.t(curr_i) & T_new.t_secs < T.t(curr_i+1)) = NaN;
+    end
+end
+
+end
+
 function extract_pulseon_ohr_data(subj_details, up)
 
 %% Check whether PulseOn OHR data has already been imported
@@ -462,7 +579,6 @@ for file_no = 1:length(pulseonohr_sqlite)
 end
 
 end
-
 
 function extract_pulseon_arr_web_data(subj_details, up)
 
@@ -817,6 +933,25 @@ t_datetime = start_t;
 
 end
 
+function sig_data = remove_date_from_pulseon_arr_sys(sig_data, start_date, up)
+
+% dates are stored in:
+% - sig_data.unixTimeMs
+
+% convert times into datenum
+sig_data.t = datenum(datetime(sig_data.unixTimeMs/1000, 'ConvertFrom', 'posixtime'));
+
+% subtract start date from dates in data structure
+sig_data.t = sig_data.t - datenum(start_date);
+
+% convert to seconds since midnight at beginning of start date
+sig_data.t = sig_data.t*60*60*24;
+
+% remove original times
+sig_data = rmfield(sig_data, 'unixTimeMs');
+
+end
+
 function extracted_data = remove_date_from_pulseon_arr_web(extracted_data, start_date, up)
 
 % dates are stored in:
@@ -976,6 +1111,22 @@ pulseonohr_data.chars.wristband_durn_monitoring = max(pulseonohr_data.t_secs)-mi
 
 end
 
+function pulseonarrsys_data = extract_pulseonarrsys_data_characteristics(pulseonarrsys_data, sw_id, up)
+
+% ID
+pulseonarrsys_data.chars.sw_id = sw_id;
+
+% Find duration
+pulseonarrsys_data.chars.wristmonitor_start_time = min(pulseonarrsys_data.t_secs);
+pulseonarrsys_data.chars.wristmonitor_end_time = max(pulseonarrsys_data.t_secs);
+pulseonarrsys_data.chars.wristmonitor_durn_monitoring = pulseonarrsys_data.chars.wristmonitor_end_time - pulseonarrsys_data.chars.wristmonitor_start_time;
+
+% insert sampling freq
+pulseonarrsys_data.chars.wristmonitor_fs = 25;
+
+end
+
+
 function bittium_data = extract_bittium_data_characteristics(bittium_data, sw_id, up)
 
 % ID
@@ -1030,6 +1181,79 @@ export_wibis(extracted_data, sw_id, up);
 export_wibi_analysis(extracted_data, sw_id, up);
 
 end
+
+function output_pulseon_arrsys_files(matlab_filepath, sw_id, up)
+
+%% Check whether PulseOn Arr signal files have already been outputted in WFDB format
+% - Generate folder outpaths
+device_signal_folder = 'wristmonitorACC';
+[public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);  % subject folders
+outpaths = {public_outpath, private_outpath};
+% - check whether either of these folders are empty
+public_files = dir([public_outpath, '*.hea']);
+private_files = dir([private_outpath, '*.hea']);
+if (length(public_files) > 0) && (length(private_files) > 0) && ~up.redo_extraction
+    % skip as this has been done already
+    fprintf('\n   - Already outputted files')
+    return
+end
+
+%% Output each signal to WFDB format in turn
+sigs = {'acc', 'ppg'};
+for sig_no = 1 : length(sigs)
+    curr_sig = sigs{sig_no};
+
+    fprintf('\n   - Outputting PulseOn ARR %s signal file', curr_sig)
+
+    % identify matlab file
+    curr_matlab_filepath = strrep(matlab_filepath, '*.mat', [upper(curr_sig), '.mat']);
+    matching_files = dir(curr_matlab_filepath);
+    fprintf(': %d files found', length(matching_files))
+
+    % Load extracted data from matlab file
+    extracted_data = load(curr_matlab_filepath);
+
+    % - Generate folder outpaths
+    device_signal_folder = ['wristmonitor', upper(curr_sig)];
+    [public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);  % subject folders
+    if strcmp(curr_sig, 'acc')
+        outpaths = {public_outpath, private_outpath};
+    else
+        outpaths = {private_outpath};
+    end
+    % - extract signal
+    chars_field = ['wristmonitor', upper(curr_sig), '_chars'];
+    fs = extracted_data.(chars_field).wristmonitor_fs;
+    % - create filename
+    secs_since_start = extracted_data.(chars_field).wristmonitor_start_time;
+    filename = ['sw_', sprintf('%03d', sw_id), '_chest', upper(curr_sig), '_' sprintf('%07d', floor(secs_since_start))];
+    % - save ECG signal
+    info_str = '';
+    for outpath = outpaths
+        % change current directory to folder in which to save file
+        cd(outpath{1});
+
+        % save in WFDB format
+        if strcmp(curr_sig, 'acc')
+            sigs_mat = [extracted_data.wristmonitorACC_xMg, extracted_data.wristmonitorACC_yMg, extracted_data.wristmonitorACC_zMg];
+            mat2wfdb(sigs_mat, filename, fs, [], 'mg', info_str, [], {'Wrist ACCx', 'Wrist ACCy', 'Wrist ACCz'});
+        elseif strcmp(curr_sig, 'ppg')
+            mat2wfdb(extracted_data.wristmonitorPPG_samples, filename, fs, [], 'unknown', info_str, [], {'Wrist PPG'});
+        end
+
+        % add line to records files
+        line_to_write = ['sw_', sprintf('%03d', sw_id), filesep, device_signal_folder, filesep, filename];
+        if contains(outpath{1}, 'public')
+            rel_records_file = up.curated.public_records_file;
+        else
+            rel_records_file = up.curated.private_records_file;
+        end
+        writelines(line_to_write, rel_records_file, WriteMode="append");
+    end
+end
+
+end
+
 
 function output_bittium_data_files(matlab_filepath, sw_id, up)
 
@@ -1631,6 +1855,8 @@ subj_details.clock_change_log = subj_details.start_date<datetime(2024,10,27) & s
 % raw data file and folder names
 % - pulseon arr web filename
 subj_details.pulseonarr_systemid = comb_qualtrics.pulseonarr_systemID{curr_comb_qualtrics_row};
+% - pulseon arr recording no
+subj_details.pulseonarr_recno = comb_qualtrics.pulseonarr_recno(curr_comb_qualtrics_row);
 % - bittium folder name
 subj_details.curr_bittium_folder = comb_qualtrics.bittium_folder(curr_comb_qualtrics_row);
 % - pulseon ohr folder name
