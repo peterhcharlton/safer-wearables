@@ -9,7 +9,7 @@ zipDir = '/Users/petercharlton/Library/CloudStorage/OneDrive-UniversityofCambrid
 % List all zip files
 zipFiles = dir(fullfile(zipDir, '*.zip'));
 
-for k = 43 : length(zipFiles)
+for k = 1 : length(zipFiles)
     zipPath = fullfile(zipDir, zipFiles(k).name);
     [~, zipBaseName] = fileparts(zipFiles(k).name);  % name without .zip
 
@@ -33,6 +33,6 @@ for k = 43 : length(zipFiles)
     
 end
 
-disp('\nAll zip files processed.');
+fprintf('\nAll zip files processed.');
 
 end
