@@ -6,7 +6,7 @@ The steps taken to curate the SAFER Wearables Dataset were:
 1. Download eCRF data from the Qualtrics forms in CSV format.
 2. Use `collate_qualtrics_exports.ipynb` to collate these CSVs into a single CSV file named `sw_combined.csv`.
 3. Use `export_anon_dataset.ipynb` to load data from `sw_combined.csv`, anonymise it, and export anonymous metadata in `sw_metadata.csv` (age, gender, AF status, questionnaire questions, sentiments expressed). In addition, this creates `sw_links.csv`, a link between the original Study ID and the anonymous subject ID used in the dataset, `sw_id`.
-4. Use `sw_import_wearable_data.m` to curate the signal data. This requires `sw_combined.csv`, `sw_metadata.csv`, `sw_links.csv`, and the raw signal files. _NB: The raw signal files from the PulseOn Arr device were unzipped using `unzip_pulseonarr_files.m` prior to curation._
+4. Use `sw_import_wearable_data.m` to curate the signal data. This requires `sw_combined.csv`, `sw_metadata.csv`, `sw_links.csv`, and the raw signal files. _NB: The raw signal files from the PulseOn Arr device were unzipped using `unzip_pulseonarr_files.m` prior to curation._ This also produces an extended `sw_metadata.csv`, incorporating metadata about the raw signals, as well as the previous metadata.
 
 ## Ensuring anonymity
 
