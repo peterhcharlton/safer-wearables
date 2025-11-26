@@ -15,7 +15,7 @@ fprintf('\n - Importing link key')
 link_key = readtable(up.paths.raw.link);
 
 %% Cycle through each subject
-for curr_comb_qualtrics_row = 1 : length(comb_qualtrics.studyID) % change
+for curr_comb_qualtrics_row = 1 : length(comb_qualtrics.studyID)
 
     fprintf('\n - Subj no. %d: ', curr_comb_qualtrics_row)
 
@@ -1901,11 +1901,13 @@ for subj_no = 1 : length(subj_folders)
                 error('changing fs within a subject')
             end
         end
-        if isnan(sw_additional_metadata(subj_no).chestpatch_fs_acc)
-            sw_additional_metadata(subj_no).chestpatch_fs_acc = curr_chars.acc_fs;
-        else
-            if sw_additional_metadata(subj_no).chestpatch_fs_acc ~= curr_chars.acc_fs
-                error('changing fs within a subject')
+        if curr_chars.acc_recorded
+            if isnan(sw_additional_metadata(subj_no).chestpatch_fs_acc)
+                sw_additional_metadata(subj_no).chestpatch_fs_acc = curr_chars.acc_fs;
+            else
+                if sw_additional_metadata(subj_no).chestpatch_fs_acc ~= curr_chars.acc_fs
+                    error('changing fs within a subject')
+                end
             end
         end
     end
