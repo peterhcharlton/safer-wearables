@@ -6,15 +6,18 @@ ROOT_FOLDER = '/Users/petercharlton/Library/CloudStorage/OneDrive-UniversityofCa
 # Filenames
 FILENAME_COMBINED_CSV = 'sw_combined.csv'
 FILENAME_METADATA = 'sw_metadata.csv'
+FILENAME_METADATA_W_SIGNALS = 'sw_metadata.csv'
 FILENAME_LINKS = 'sw_links.csv'
 
 # Derived folder paths
 QUALTRICS_EXPORT_FOLDER = os.path.join(ROOT_FOLDER, 'qualtrics_exports')
 ANON_DATASET_FOLDER = os.path.join(ROOT_FOLDER, 'anon_dataset')
+PUBLIC_ANON_DATASET_FOLDER = os.path.join(ANON_DATASET_FOLDER, 'signals_public')
 
 # Derived file paths
 FILEPATH_COMBINED_CSV = os.path.join(QUALTRICS_EXPORT_FOLDER, FILENAME_COMBINED_CSV)
 FILEPATH_METADATA = os.path.join(ANON_DATASET_FOLDER, FILENAME_METADATA)
+FILEPATH_METADATA_W_SIGNALS = os.path.join(PUBLIC_ANON_DATASET_FOLDER, FILENAME_METADATA_W_SIGNALS)
 FILEPATH_LINKS = os.path.join(ROOT_FOLDER, FILENAME_LINKS)
 
 def get_combined_csv_path():
@@ -24,6 +27,10 @@ def get_combined_csv_path():
 def get_metadata_path():
     """Get the full path to the safer wearables metadata CSV file."""
     return FILEPATH_METADATA
+
+def get_metadata_w_signals_path():
+    """Get the full path to the safer wearables metadata CSV file with signals."""
+    return FILEPATH_METADATA_W_SIGNALS
 
 def get_qualtrics_export_folder():
     """Get the path to the Qualtrics export folder."""
