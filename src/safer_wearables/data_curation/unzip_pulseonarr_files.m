@@ -5,9 +5,11 @@ function unzip_pulseonarr_files
 
 % Directory containing the zip files
 zipDir = '/Users/petercharlton/Library/CloudStorage/OneDrive-UniversityofCambridge/SAFER_wearables_transfers/PulseOnArr_data_transfers/sensor_data_zips/';
+zipDir = '/Volumes/T7/SAFER_Wearables_raw_data/PulseOnArr_data_transfers/sensor_data_zips/';
 
 % List all zip files
 zipFiles = dir(fullfile(zipDir, '*.zip'));
+zipFiles = zipFiles(~startsWith({zipFiles.name}, '.'));
 
 for k = 1 : length(zipFiles)
     zipPath = fullfile(zipDir, zipFiles(k).name);
