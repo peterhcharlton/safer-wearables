@@ -1,9 +1,4 @@
 # Python script to summarize metadata for safer wearables dataset
-# Want to implement the following:
-
-# **Data characteristics**
-# - [ ] Chestpatch ECG / ACC sampling freqs
-# - [ ] No wristmonitor ECGs
 
 from safer_wearables.utils.config import get_metadata_w_signals_path
 import pandas as pd

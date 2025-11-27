@@ -20,6 +20,9 @@ FILEPATH_METADATA = os.path.join(ANON_DATASET_FOLDER, FILENAME_METADATA)
 FILEPATH_METADATA_W_SIGNALS = os.path.join(PUBLIC_ANON_DATASET_FOLDER, FILENAME_METADATA_W_SIGNALS)
 FILEPATH_LINKS = os.path.join(ROOT_FOLDER, FILENAME_LINKS)
 
+# subfolder names
+wristmonitorECG_subfolder = 'wristmonitorECG'
+
 def get_combined_csv_path():
     """Get the full path to the combined CSV file."""
     return FILEPATH_COMBINED_CSV
@@ -47,3 +50,14 @@ def get_metadata_filename():
 def get_combined_filename():
     """Get the filename for the combined qualtrics exports."""
     return FILENAME_COMBINED_CSV
+
+def get_public_anon_dataset_folder():
+    """Get the path to the public anonymous dataset folder."""
+    return PUBLIC_ANON_DATASET_FOLDER
+
+def get_wristmonitor_ecg_subfolder(sw_id):
+    """Get the name of the wrist monitor ECG subfolder."""
+    # generate path from public anon dataset folder and subject ID
+    wristmonitorECG_subfolder_path = os.path.join(get_public_anon_dataset_folder(), sw_id, wristmonitorECG_subfolder)
+
+    return wristmonitorECG_subfolder_path
