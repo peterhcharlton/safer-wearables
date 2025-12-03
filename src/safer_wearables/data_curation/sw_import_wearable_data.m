@@ -79,7 +79,7 @@ fprintf('\n - Setting up universal parameters')
 use_external_hd = true;
 if use_external_hd
     up.paths.raw.sw_transfers_folder = '/Volumes/T7/SAFER_Wearables_raw_data/';
-    up.curated.root_folder = '/Volumes/T7/SAFER_Wearables_anon_dataset/';
+    up.curated.root_folder = '/Volumes/T7/SAFER_Wearables_anon_dataset2/';
 else
     up.curated.root_folder = '/Users/petercharlton/Library/CloudStorage/OneDrive-UniversityofCambridge/confidential_docs/safer_wearables/anon_dataset/';
     up.paths.raw.sw_transfers_folder = '/Users/petercharlton/Library/CloudStorage/OneDrive-UniversityofCambridge/SAFER_wearables_transfers/';
@@ -1589,8 +1589,8 @@ if ~isempty(fieldnames(extracted_data.wristmonitor_ecg))
             [raw_ecg, raw_ecg_offset, raw_ecg_bit_res] = centre_sig(raw_ecg);
             mat2wfdb(raw_ecg, filepath, fs, raw_ecg_bit_res, 'unknown', info_str, 1, ecg_sig_names, -1*raw_ecg_offset, [], 1); %, 'first_time', curr_ecg.t);
         else
-            mat2wfdb(raw_ecg, filepath_raw, fs, [], 'unknown', info_str, [], {'ECG lead I (raw)'}); %, 'first_time', curr_ecg.t);
-            mat2wfdb(filt_ecgs, filepath_filt, fs_ds, [], 'unknown', info_str, [], filt_ecg_sig_names); %, 'first_time', curr_ecg.t);
+            mat2wfdb(raw_ecg, filepath_raw, fs, [], 'au', info_str, [], {'ECG lead I (raw)'}); %, 'first_time', curr_ecg.t);
+            mat2wfdb(filt_ecgs, filepath_filt, fs_ds, [], 'au', info_str, [], filt_ecg_sig_names); %, 'first_time', curr_ecg.t);
         end
 
         % add line to records files (for public files)
@@ -1612,8 +1612,8 @@ if ~isempty(fieldnames(extracted_data.wristmonitor_ecg))
         if do_digital
             mat2wfdb(signal_matrix, filepath_raw, fs, bit_res_matrix, 'unknown', info_str, 1, {'ECG lead I (raw)', 'ECG lead I (filtered)'}, -1*offset_matrix, [], 1);
         else
-            mat2wfdb(signal_matrix, filepath_raw, fs, [], 'unknown', info_str, [], {'ECG lead I (raw)', 'ECG lead I (filtered)'});
-            mat2wfdb(filt_ecgs, filepath_filt, fs_ds, [], 'unknown', info_str, [], filt_ecg_sig_names);
+            mat2wfdb(signal_matrix, filepath_raw, fs, [], 'au', info_str, [], {'ECG lead I (raw)', 'ECG lead I (filtered)'});
+            mat2wfdb(filt_ecgs, filepath_filt, fs_ds, [], 'au', info_str, [], filt_ecg_sig_names);
         end
         
         % add line to records files (for private files)
