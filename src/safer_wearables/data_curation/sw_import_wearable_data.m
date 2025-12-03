@@ -1392,10 +1392,19 @@ for file_no = 1 : length(matching_files)
     end
     extracted_data = rmfield(extracted_data, fields);
 
+    % add units to some variable names
+    old_names = {'hr', 'hr_qi', 'run_distance', 'speed', 'walk_distance'};
+    new_names = {'hr_bpm', 'hr_qi_percent', 'run_distance_m', 'speed_km_per_hr', 'walk_distance_m'};
+    for name_no = 1 : length(old_names)
+        extracted_data.(new_names{name_no}) = extracted_data.(old_names{name_no});
+    end
+    extracted_data = rmfield(extracted_data, old_names);
+
     % convert to matrix
     T = struct2table(extracted_data);
     T = movevars(T, 't_secs', 'Before', 1);
-
+    T = movevars(T, 'running_counter', 'Before', 1);
+    
     % - Generate folder outpaths
     device_signal_folder = 'wristband';
     [public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);  % subject folders
