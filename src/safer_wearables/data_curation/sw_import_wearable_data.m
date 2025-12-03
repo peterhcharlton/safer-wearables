@@ -32,7 +32,7 @@ for curr_comb_qualtrics_row = 1 : length(comb_qualtrics.studyID)
     subj_details = extract_subject_details(comb_qualtrics, curr_comb_qualtrics_row, link_key);
     
     %% Extract PulseOn Arr data (web)
-    do_this = 1;
+    do_this = 0;
     if do_this
         extract_pulseon_arr_web_data(subj_details, up);
     end
@@ -44,13 +44,13 @@ for curr_comb_qualtrics_row = 1 : length(comb_qualtrics.studyID)
     end
 
     %% Extract PulseOn Arr data (signals)
-    do_this = 1;
+    do_this = 0;
     if do_this
         extract_pulseon_arr_sys_data(subj_details, up);
     end
 
     %% Extract PulseOn OHR data
-    do_this = 1;
+    do_this = 0;
     if do_this
         extract_pulseon_ohr_data(subj_details, up);
     end
@@ -79,7 +79,7 @@ fprintf('\n - Setting up universal parameters')
 use_external_hd = true;
 if use_external_hd
     up.paths.raw.sw_transfers_folder = '/Volumes/T7/SAFER_Wearables_raw_data/';
-    up.curated.root_folder = '/Volumes/T7/SAFER_Wearables_anon_dataset/';
+    up.curated.root_folder = '/Volumes/T7/SAFER_Wearables_anon_dataset2/';
 else
     up.curated.root_folder = '/Users/petercharlton/Library/CloudStorage/OneDrive-UniversityofCambridge/confidential_docs/safer_wearables/anon_dataset/';
     up.paths.raw.sw_transfers_folder = '/Users/petercharlton/Library/CloudStorage/OneDrive-UniversityofCambridge/SAFER_wearables_transfers/';
@@ -1214,8 +1214,8 @@ for sig_no = 1 : length(sigs)
     fs = extracted_data.(chars_field).wristmonitor_fs;
     % - create filename
     secs_since_start = extracted_data.(chars_field).wristmonitor_start_time;
-    filename = ['sw_', sprintf('%03d', sw_id), '_chest', upper(curr_sig), '_' sprintf('%07d', floor(secs_since_start))];
-    % - save ECG signal
+    filename = ['sw_', sprintf('%03d', sw_id), '_wristmonitor', upper(curr_sig), '_' sprintf('%07d', floor(secs_since_start))];
+    % - save signal
     info_str = '';
     for outpath = outpaths
         % change current directory to folder in which to save file
@@ -1226,7 +1226,7 @@ for sig_no = 1 : length(sigs)
             sigs_mat = [extracted_data.wristmonitorACC_xMg, extracted_data.wristmonitorACC_yMg, extracted_data.wristmonitorACC_zMg];
             mat2wfdb(sigs_mat, filename, fs, [], 'mg', info_str, [], {'Wrist ACCx', 'Wrist ACCy', 'Wrist ACCz'});
         elseif strcmp(curr_sig, 'ppg')
-            mat2wfdb(extracted_data.wristmonitorPPG_samples, filename, fs, [], 'unknown', info_str, [], {'Wrist PPG'});
+            mat2wfdb(extracted_data.wristmonitorPPG_samples, filename, fs, [], 'au', info_str, [], {'Wrist PPG'});
         end
 
         % add line to records files
@@ -1293,7 +1293,7 @@ for file_no = 1 : length(matching_files)
             cd(outpath{1});
 
             % save in WFDB format
-            mat2wfdb(raw_ecg, filename, fs, [], 'unknown', info_str, [], {'Chest ECG'});
+            mat2wfdb(raw_ecg, filename, fs, [], 'uV', info_str, [], {'Chest ECG'});
 
             % add line to records files
             line_to_write = ['sw_', sprintf('%03d', sw_id), filesep, device_signal_folder, filesep, filename];
@@ -1328,7 +1328,7 @@ for file_no = 1 : length(matching_files)
             cd(outpath{1});
 
             % save in WFDB format
-            mat2wfdb(signal_matrix, filename, fs, [], 'unknown', info_str, [], {'Chest ACCx', 'Chest ACCy', 'Chest ACCz'});
+            mat2wfdb(signal_matrix, filename, fs, [], 'mg', info_str, [], {'Chest ACCx', 'Chest ACCy', 'Chest ACCz'});
 
             % add line to records files
             line_to_write = ['sw_', sprintf('%03d', sw_id), filesep, device_signal_folder, filesep, filename];
@@ -1392,10 +1392,19 @@ for file_no = 1 : length(matching_files)
     end
     extracted_data = rmfield(extracted_data, fields);
 
+    % add units to some variable names
+    old_names = {'hr', 'hr_qi', 'run_distance', 'speed', 'walk_distance'};
+    new_names = {'hr_bpm', 'hr_qi_percent', 'run_distance_m', 'speed_km_per_hr', 'walk_distance_m'};
+    for name_no = 1 : length(old_names)
+        extracted_data.(new_names{name_no}) = extracted_data.(old_names{name_no});
+    end
+    extracted_data = rmfield(extracted_data, old_names);
+
     % convert to matrix
     T = struct2table(extracted_data);
     T = movevars(T, 't_secs', 'Before', 1);
-
+    T = movevars(T, 'running_counter', 'Before', 1);
+    
     % - Generate folder outpaths
     device_signal_folder = 'wristband';
     [public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);  % subject folders
@@ -1589,8 +1598,8 @@ if ~isempty(fieldnames(extracted_data.wristmonitor_ecg))
             [raw_ecg, raw_ecg_offset, raw_ecg_bit_res] = centre_sig(raw_ecg);
             mat2wfdb(raw_ecg, filepath, fs, raw_ecg_bit_res, 'unknown', info_str, 1, ecg_sig_names, -1*raw_ecg_offset, [], 1); %, 'first_time', curr_ecg.t);
         else
-            mat2wfdb(raw_ecg, filepath_raw, fs, [], 'unknown', info_str, [], {'ECG lead I (raw)'}); %, 'first_time', curr_ecg.t);
-            mat2wfdb(filt_ecgs, filepath_filt, fs_ds, [], 'unknown', info_str, [], filt_ecg_sig_names); %, 'first_time', curr_ecg.t);
+            mat2wfdb(raw_ecg, filepath_raw, fs, [], 'au', info_str, [], {'ECG lead I (raw)'}); %, 'first_time', curr_ecg.t);
+            mat2wfdb(filt_ecgs, filepath_filt, fs_ds, [], 'au', info_str, [], filt_ecg_sig_names); %, 'first_time', curr_ecg.t);
         end
 
         % add line to records files (for public files)
@@ -1612,8 +1621,8 @@ if ~isempty(fieldnames(extracted_data.wristmonitor_ecg))
         if do_digital
             mat2wfdb(signal_matrix, filepath_raw, fs, bit_res_matrix, 'unknown', info_str, 1, {'ECG lead I (raw)', 'ECG lead I (filtered)'}, -1*offset_matrix, [], 1);
         else
-            mat2wfdb(signal_matrix, filepath_raw, fs, [], 'unknown', info_str, [], {'ECG lead I (raw)', 'ECG lead I (filtered)'});
-            mat2wfdb(filt_ecgs, filepath_filt, fs_ds, [], 'unknown', info_str, [], filt_ecg_sig_names);
+            mat2wfdb(signal_matrix, filepath_raw, fs, [], 'au', info_str, [], {'ECG lead I (raw)', 'ECG lead I (filtered)'});
+            mat2wfdb(filt_ecgs, filepath_filt, fs_ds, [], 'au', info_str, [], filt_ecg_sig_names);
         end
         
         % add line to records files (for private files)
