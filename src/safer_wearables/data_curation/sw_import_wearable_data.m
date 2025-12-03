@@ -38,13 +38,13 @@ for curr_comb_qualtrics_row = 1 : length(comb_qualtrics.studyID)
     end
     
     %% Extract Bittium Faros data
-    do_this = 0;
+    do_this = 1;
     if do_this
         extract_bittium_faros_data(subj_details, up);
     end
 
     %% Extract PulseOn Arr data (signals)
-    do_this = 1;
+    do_this = 0;
     if do_this
         extract_pulseon_arr_sys_data(subj_details, up);
     end
@@ -1293,7 +1293,7 @@ for file_no = 1 : length(matching_files)
             cd(outpath{1});
 
             % save in WFDB format
-            mat2wfdb(raw_ecg, filename, fs, [], 'unknown', info_str, [], {'Chest ECG'});
+            mat2wfdb(raw_ecg, filename, fs, [], 'uV', info_str, [], {'Chest ECG'});
 
             % add line to records files
             line_to_write = ['sw_', sprintf('%03d', sw_id), filesep, device_signal_folder, filesep, filename];
@@ -1328,7 +1328,7 @@ for file_no = 1 : length(matching_files)
             cd(outpath{1});
 
             % save in WFDB format
-            mat2wfdb(signal_matrix, filename, fs, [], 'unknown', info_str, [], {'Chest ACCx', 'Chest ACCy', 'Chest ACCz'});
+            mat2wfdb(signal_matrix, filename, fs, [], 'mg', info_str, [], {'Chest ACCx', 'Chest ACCy', 'Chest ACCz'});
 
             % add line to records files
             line_to_write = ['sw_', sprintf('%03d', sw_id), filesep, device_signal_folder, filesep, filename];
