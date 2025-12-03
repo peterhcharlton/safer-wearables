@@ -32,13 +32,13 @@ for curr_comb_qualtrics_row = 1 : length(comb_qualtrics.studyID)
     subj_details = extract_subject_details(comb_qualtrics, curr_comb_qualtrics_row, link_key);
     
     %% Extract PulseOn Arr data (web)
-    do_this = 1;
+    do_this = 0;
     if do_this
         extract_pulseon_arr_web_data(subj_details, up);
     end
     
     %% Extract Bittium Faros data
-    do_this = 1;
+    do_this = 0;
     if do_this
         extract_bittium_faros_data(subj_details, up);
     end
@@ -50,7 +50,7 @@ for curr_comb_qualtrics_row = 1 : length(comb_qualtrics.studyID)
     end
 
     %% Extract PulseOn OHR data
-    do_this = 1;
+    do_this = 0;
     if do_this
         extract_pulseon_ohr_data(subj_details, up);
     end
@@ -1214,7 +1214,7 @@ for sig_no = 1 : length(sigs)
     fs = extracted_data.(chars_field).wristmonitor_fs;
     % - create filename
     secs_since_start = extracted_data.(chars_field).wristmonitor_start_time;
-    filename = ['sw_', sprintf('%03d', sw_id), '_chest', upper(curr_sig), '_' sprintf('%07d', floor(secs_since_start))];
+    filename = ['sw_', sprintf('%03d', sw_id), '_wristmonitor', upper(curr_sig), '_' sprintf('%07d', floor(secs_since_start))];
     % - save signal
     info_str = '';
     for outpath = outpaths
