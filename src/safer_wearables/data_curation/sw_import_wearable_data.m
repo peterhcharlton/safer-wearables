@@ -1215,7 +1215,7 @@ for sig_no = 1 : length(sigs)
     % - create filename
     secs_since_start = extracted_data.(chars_field).wristmonitor_start_time;
     filename = ['sw_', sprintf('%03d', sw_id), '_chest', upper(curr_sig), '_' sprintf('%07d', floor(secs_since_start))];
-    % - save ECG signal
+    % - save signal
     info_str = '';
     for outpath = outpaths
         % change current directory to folder in which to save file
@@ -1226,7 +1226,7 @@ for sig_no = 1 : length(sigs)
             sigs_mat = [extracted_data.wristmonitorACC_xMg, extracted_data.wristmonitorACC_yMg, extracted_data.wristmonitorACC_zMg];
             mat2wfdb(sigs_mat, filename, fs, [], 'mg', info_str, [], {'Wrist ACCx', 'Wrist ACCy', 'Wrist ACCz'});
         elseif strcmp(curr_sig, 'ppg')
-            mat2wfdb(extracted_data.wristmonitorPPG_samples, filename, fs, [], 'unknown', info_str, [], {'Wrist PPG'});
+            mat2wfdb(extracted_data.wristmonitorPPG_samples, filename, fs, [], 'au', info_str, [], {'Wrist PPG'});
         end
 
         % add line to records files
