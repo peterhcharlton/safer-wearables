@@ -304,6 +304,7 @@ def _ecg_peaks_plot(
     ax=None,
     do_title=True,
     do_phase=True,
+    do_yticklabels=True,
 ):
     x_axis = np.linspace(0, len(ecg_cleaned) / sampling_rate, len(ecg_cleaned))
 
@@ -429,6 +430,10 @@ def _ecg_peaks_plot(
     # Remove box
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
+
+    # Remove y-tick labels if specified
+    if not do_yticklabels:
+        ax.set_yticks([])
     
     return ax
 

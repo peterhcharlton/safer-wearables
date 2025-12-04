@@ -94,7 +94,6 @@ def ecg_plot(ecg_signals, info=None, method="all_plots"):
         # Prepare figure and set axes.
         gs = matplotlib.gridspec.GridSpec(2, 2, width_ratios=[2 / 3, 1 / 3])
         fig, ax0 = plt.subplots(figsize=(15, 4))
-        fig.suptitle("Electrocardiogram (ECG)", fontweight="bold")
         
         # Plot ECG signal only
         phase = None
@@ -118,6 +117,7 @@ def ecg_plot(ecg_signals, info=None, method="all_plots"):
             ax=ax0,
             do_title=False,
             do_phase=False,
+            do_yticklabels=False,
         )
 
         return

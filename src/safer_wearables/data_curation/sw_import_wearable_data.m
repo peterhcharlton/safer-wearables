@@ -79,7 +79,7 @@ fprintf('\n - Setting up universal parameters')
 use_external_hd = true;
 if use_external_hd
     up.paths.raw.sw_transfers_folder = '/Volumes/T7/SAFER_Wearables_raw_data/';
-    up.curated.root_folder = '/Volumes/T7/SAFER_Wearables_anon_dataset/';
+    up.curated.root_folder = '/Volumes/T7/SAFER_Wearables_anon_dataset2/';
 else
     up.curated.root_folder = '/Users/petercharlton/Library/CloudStorage/OneDrive-UniversityofCambridge/confidential_docs/safer_wearables/anon_dataset/';
     up.paths.raw.sw_transfers_folder = '/Users/petercharlton/Library/CloudStorage/OneDrive-UniversityofCambridge/SAFER_wearables_transfers/';
