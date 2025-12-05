@@ -30,29 +30,29 @@ for curr_comb_qualtrics_row = 1 : length(comb_qualtrics.studyID)
 
     %% Extract subject details
     subj_details = extract_subject_details(comb_qualtrics, curr_comb_qualtrics_row, link_key);
+
+    %% Extract PulseOn OHR data
+    do_this = 1;
+    if do_this
+        extract_pulseon_ohr_data(subj_details, up);
+    end
     
     %% Extract PulseOn Arr data (web)
-    do_this = 0;
+    do_this = 1;
     if do_this
         extract_pulseon_arr_web_data(subj_details, up);
+    end
+
+    %% Extract PulseOn Arr data (signals)
+    do_this = 1;
+    if do_this
+        extract_pulseon_arr_sys_data(subj_details, up);
     end
     
     %% Extract Bittium Faros data
     do_this = 1;
     if do_this
         extract_bittium_faros_data(subj_details, up);
-    end
-
-    %% Extract PulseOn Arr data (signals)
-    do_this = 0;
-    if do_this
-        extract_pulseon_arr_sys_data(subj_details, up);
-    end
-
-    %% Extract PulseOn OHR data
-    do_this = 0;
-    if do_this
-        extract_pulseon_ohr_data(subj_details, up);
     end
 
 end
@@ -99,6 +99,7 @@ up.curated.public_folder = [up.curated.root_folder, 'signals_public/'];
 up.curated.private_folder = [up.curated.root_folder, 'signals_private/'];
 up.curated.public_records_file = [up.curated.public_folder, 'RECORDS'];
 up.curated.private_records_file = [up.curated.private_folder, 'RECORDS'];
+up.curated.interim_folder = [up.curated.root_folder, 'signals_interim/'];
 
 %% Check for WFDB toolbox
 if exist('mat2wfdb', 'file') ~= 2
@@ -122,6 +123,37 @@ up.timed_ecg_tols = [60*-1, 60*5];
 
 end
 
+function path = generate_folder_path(dataset_type, device_type, up)
+
+path = '';
+
+% dataset folder
+if strcmp(dataset_type, 'interim')
+    path = up.curated.interim_folder;
+elseif strcmp(dataset_type, 'public')
+    path = up.curated.public_folder;
+elseif strcmp(dataset_type, 'private')
+    path = up.curated.private_folder;
+end
+
+% device folder
+if strcmp(device_type, 'chestpatch')
+    path = [path, 'chestpatch', filesep];
+elseif strcmp(device_type, 'wristmonitorsys')
+    path = [path, 'wristmonitorsys', filesep];
+elseif strcmp(device_type, 'wristmonitorweb')
+    path = [path, 'wristmonitorweb', filesep];
+elseif strcmp(device_type, 'wristband')
+    path = [path, 'wristband', filesep];
+end
+
+% create folder if required
+if ~exist(path, 'dir')
+    mkdir(path)
+end
+
+end
+
 function sw_id = identify_sw_id(studyID, link_key)
 
 rel_row = find(link_key.studyID == studyID);
@@ -133,7 +165,7 @@ function extract_bittium_faros_data(subj_details, up)
 
 %% Check whether bittium data has already been imported
 % construct matlab filepath (i.e. interim file in which to save chestpatch data)
-matlab_filepath = [up.curated.private_folder, 'sw_', sprintf('%03d', subj_details.sw_id), '_chestpatch*.mat'];
+matlab_filepath = [generate_folder_path('interim', 'chestpatch', up), 'sw_', sprintf('%03d', subj_details.sw_id), '_chestpatch*.mat'];
 % check whether this exists
 matching_files = dir(matlab_filepath);
 if ~isempty(matching_files) && ~up.redo_extraction
@@ -404,8 +436,8 @@ end
 function extract_pulseon_arr_sys_data(subj_details, up)
 
 %% Check whether PulseOn ARR data has already been imported
-% construct matlab filepath (i.e. interim file in which to save chestpatch data)
-matlab_filepath = [up.curated.private_folder, 'sw_', sprintf('%03d', subj_details.sw_id), '_wristmonitorsys*.mat'];
+% construct matlab filepath (i.e. interim file in which to save data)
+matlab_filepath = [generate_folder_path('interim', 'wristmonitorsys', up), 'sw_', sprintf('%03d', subj_details.sw_id), '_wristmonitorsys*.mat'];
 % check whether this exists
 matching_files = dir(matlab_filepath);
 if ~isempty(matching_files) && ~up.redo_extraction
@@ -507,8 +539,8 @@ end
 function extract_pulseon_ohr_data(subj_details, up)
 
 %% Check whether PulseOn OHR data has already been imported
-% construct matlab filepath (i.e. interim file in which to save chestpatch data)
-matlab_filepath = [up.curated.private_folder, 'sw_', sprintf('%03d', subj_details.sw_id), '_wristband*.mat'];
+% construct matlab filepath (i.e. interim file in which to save data)
+matlab_filepath = [generate_folder_path('interim', 'wristband', up), 'sw_', sprintf('%03d', subj_details.sw_id), '_wristband*.mat'];
 % check whether this exists
 matching_files = dir(matlab_filepath);
 if ~isempty(matching_files) && ~up.redo_extraction
@@ -574,7 +606,7 @@ function extract_pulseon_arr_web_data(subj_details, up)
 fprintf('\n   - Extracting PulseOn Arr web data')
 
 % find out whether to load the data or redo the data extraction
-mat_filepath = [up.curated.private_folder, 'sw_', sprintf('%03d', subj_details.sw_id), '_wristmonitorweb.mat'];
+mat_filepath = [generate_folder_path('interim', 'wristmonitorweb', up), 'sw_', sprintf('%03d', subj_details.sw_id), '_wristmonitorweb.mat'];
 if ~up.redo_extraction && exist(mat_filepath, 'file')
     
     fprintf('\n     - Loading previously extracted data')
@@ -1347,17 +1379,22 @@ end
 
 function output_pulseon_ohr_files(matlab_filepath, sw_id, up)
 
-%% Check whether bittium files have already been outputted in WFDB format
+%% Check whether files have already been outputted in WFDB format
+
 % - Generate folder outpaths
 device_signal_folder = 'wristband';
 [public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);  % subject folders
-outpaths = {public_outpath, private_outpath};
-% - check whether either of these folders are empty
-public_files = dir([public_outpath, '*.csv']);
-private_files = dir([private_outpath, '*.csv']);
-if (length(public_files) > 0) && (length(private_files) > 0) && ~up.redo_extraction
-    % skip as this has been done already
-    fprintf('\n   - Already outputted PulseOn OHR files')
+
+% Generate save filename
+filename = sprintf('sw_%03d_wristband.csv', sw_id);
+
+% skip if already done
+already_done = true;
+if ~exist(fullfile(private_outpath, filename), 'file')
+    already_done = false;
+end
+if already_done && ~up.redo_extraction
+    fprintf('\n     - Already outputted wristband data')
     return
 end
 
@@ -1409,8 +1446,6 @@ for file_no = 1 : length(matching_files)
     device_signal_folder = 'wristband';
     [public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);  % subject folders
     outpaths = {public_outpath, private_outpath};
-    % - create filename
-    filename = ['sw_', sprintf('%03d', sw_id), '_wristband.csv'];
     % - save data to CSV
     for outpath = outpaths
         % change current directory to folder in which to save file
@@ -1702,11 +1737,21 @@ end
 
 function [public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up)
 
-public_outpath = [up.curated.public_folder, 'sw_', sprintf('%03d', sw_id), filesep, device_signal_folder, filesep];
+% define outpaths
+sw_id_folder = ['sw_', sprintf('%03d', sw_id)];
+public_outpath = [up.curated.public_folder, device_signal_folder, filesep];
+private_outpath = [up.curated.private_folder, device_signal_folder, filesep];
+
+% add subject-specific folder for specific device types
+if ~sum(strcmp(device_signal_folder, {'wristband', 'wristmonitorIBI'}))
+    public_outpath = [public_outpath, sw_id_folder, filesep];
+    private_outpath = [private_outpath, sw_id_folder, filesep];
+end
+
+% make folders if required
 if ~exist(public_outpath, 'dir')
     mkdir(public_outpath)
 end
-private_outpath = [up.curated.private_folder, 'sw_', sprintf('%03d', sw_id), filesep, device_signal_folder, filesep];
 if ~exist(private_outpath, 'dir')
     mkdir(private_outpath)
 end
@@ -1861,22 +1906,22 @@ function collate_and_save_metadata(up)
 %% Import metadata from matlab files in private dataset
 fprintf('\n - Importing metadata from Matlab files')
 
-root_folder = up.curated.private_folder;
-
-% - identify subjects in anon dataset
-subj_folders = dir(root_folder);
-subj_folders = subj_folders([subj_folders.isdir] & ~startsWith({subj_folders.name}, '.'));
-subj_folders = {subj_folders.name};
+% for interim files containing additional metadata
+root_folder = up.curated.interim_folder;
+dataset_type = 'interim';
 
 % cycle through each subject
-for subj_no = 1 : length(subj_folders)
-    sw_additional_metadata(subj_no).sw_id = subj_folders{subj_no};
+for subj_no = 1 : 100%length(subj_folders)
+    
+    sw_id_str = ['sw_', sprintf('%03d', subj_no)];
+    sw_additional_metadata(subj_no).sw_id = sw_id_str;
     
     %% chestpatch
 
     % - identify chestpatch files
-    rel_str = 'chestpatch';
-    curr_files = dir([root_folder, sw_additional_metadata(subj_no).sw_id, '_', rel_str, '*.mat']);
+    device_type = 'chestpatch';
+    curr_path = generate_folder_path(dataset_type, device_type, up);
+    curr_files = dir([curr_path, sw_id_str, '*.mat']);
 
     % - extract metadata from each file
     sw_additional_metadata(subj_no).chestpatch_start_time = inf;
@@ -1888,7 +1933,7 @@ for subj_no = 1 : length(subj_folders)
     sw_additional_metadata(subj_no).chestpatch_fs_acc = nan;
     for file_no = 1 : length(curr_files)
         curr_file_path = fullfile(curr_files(file_no).folder, curr_files(file_no).name);
-        curr_chars = load(curr_file_path, [rel_str, '_chars']);
+        curr_chars = load(curr_file_path, [device_type, '_chars']);
         curr_chars = curr_chars.chestpatch_chars;
         if curr_chars.chestpatch_start_time < sw_additional_metadata(subj_no).chestpatch_start_time
             sw_additional_metadata(subj_no).chestpatch_start_time = curr_chars.chestpatch_start_time;
@@ -1925,14 +1970,15 @@ for subj_no = 1 : length(subj_folders)
     %% wristband
 
     % - identify files
-    rel_str = 'wristband';
-    curr_files = dir([root_folder, sw_additional_metadata(subj_no).sw_id, '_', rel_str, '*.mat']);
-
+    device_type = 'wristband';
+    curr_path = generate_folder_path(dataset_type, device_type, up);
+    curr_files = dir([curr_path, sw_id_str, '*.mat']);
+    
     % - extract metadata from each file
     sw_additional_metadata(subj_no).wristband_durn = 0;
     for file_no = 1 : length(curr_files)
         curr_file_path = fullfile(curr_files(file_no).folder, curr_files(file_no).name);
-        curr_chars = load(curr_file_path, [rel_str, '_chars']);
+        curr_chars = load(curr_file_path, [device_type, '_chars']);
         curr_chars = curr_chars.wristband_chars;
         sw_additional_metadata(subj_no).wristband_durn = floor(sw_additional_metadata(subj_no).wristband_durn+curr_chars.wristband_durn_monitoring);
     end
@@ -1941,8 +1987,9 @@ for subj_no = 1 : length(subj_folders)
     %% wristmonitorweb
 
     % - identify files
-    rel_str = 'wristmonitorweb';
-    curr_files = dir([root_folder, sw_additional_metadata(subj_no).sw_id, '_', rel_str, '.mat']);
+    device_type = 'wristmonitorweb';
+    curr_path = generate_folder_path(dataset_type, device_type, up);
+    curr_files = dir([curr_path, sw_id_str, '*.mat']);
     file_no = 1; % only one file per subject
     curr_file_path = fullfile(curr_files(file_no).folder, curr_files(file_no).name);
     curr_chars = load(curr_file_path, 'wristmonitor_chars');
@@ -1956,14 +2003,15 @@ for subj_no = 1 : length(subj_folders)
 
     %% wristmonitorsys
 
+    device_type = 'wristmonitorsys';
     sigs = {'ACC', 'PPG'};
 
     for sig_no = 1 : length(sigs)
 
         curr_sig = sigs{sig_no};
 
-        rel_str = ['wristmonitorsys', curr_sig];
-        curr_files = dir([root_folder, sw_additional_metadata(subj_no).sw_id, '_', rel_str, '.mat']);
+        curr_path = generate_folder_path(dataset_type, device_type, up);
+        curr_files = dir([curr_path, sw_id_str, '*', curr_sig, '.mat']);
         file_no = 1; % only one file per subject
         curr_file_path = fullfile(curr_files(file_no).folder, curr_files(file_no).name);
         curr_chars = load(curr_file_path, ['wristmonitor', curr_sig, '_chars']);
