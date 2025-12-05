@@ -32,13 +32,13 @@ for curr_comb_qualtrics_row = 1 : length(comb_qualtrics.studyID)
     subj_details = extract_subject_details(comb_qualtrics, curr_comb_qualtrics_row, link_key);
     
     %% Extract PulseOn Arr data (web)
-    do_this = 0;
+    do_this = 1;
     if do_this
         extract_pulseon_arr_web_data(subj_details, up);
     end
     
     %% Extract Bittium Faros data
-    do_this = 0;
+    do_this = 1;
     if do_this
         extract_bittium_faros_data(subj_details, up);
     end
@@ -50,7 +50,7 @@ for curr_comb_qualtrics_row = 1 : length(comb_qualtrics.studyID)
     end
 
     %% Extract PulseOn OHR data
-    do_this = 0;
+    do_this = 1;
     if do_this
         extract_pulseon_ohr_data(subj_details, up);
     end

@@ -22,8 +22,12 @@ FILEPATH_METADATA_W_SIGNALS = os.path.join(PUBLIC_ANON_DATASET_FOLDER, FILENAME_
 FILEPATH_LINKS = os.path.join(ROOT_FOLDER, FILENAME_LINKS)
 
 # subfolder names
+wristband_subfolder = 'wristband'
+chestECG_subfolder = 'chestECG'
+chestACC_subfolder = 'chestACC'
 wristmonitorECG_subfolder = 'wristmonitorECG'
 wristmonitorACC_subfolder = 'wristmonitorACC'
+wristmonitorIBI_subfolder = 'wristmonitorIBI'
 
 def get_combined_csv_path():
     """Get the full path to the combined CSV file."""
@@ -68,6 +72,30 @@ def get_wristmonitor_acc_subfolder(sw_id):
     # generate path from public anon dataset folder and subject ID
     wristmonitorACC_subfolder_path = os.path.join(get_public_anon_dataset_folder(), sw_id, wristmonitorACC_subfolder)
     return wristmonitorACC_subfolder_path
+
+def get_wristmonitor_ibi_subfolder(sw_id):
+    """Get the name of the wrist monitor IBI subfolder."""
+    # generate path from public anon dataset folder and subject ID
+    wristmonitorIBI_subfolder_path = os.path.join(get_public_anon_dataset_folder(), sw_id, wristmonitorIBI_subfolder)
+    return wristmonitorIBI_subfolder_path
+
+def get_chest_ecg_subfolder(sw_id):
+    """Get the name of the chest ECG subfolder."""
+    # generate path from public anon dataset folder and subject ID
+    chestECG_subfolder_path = os.path.join(get_public_anon_dataset_folder(), sw_id, chestECG_subfolder)
+    return chestECG_subfolder_path
+
+def get_chest_acc_subfolder(sw_id):
+    """Get the name of the chest ACC subfolder."""
+    # generate path from public anon dataset folder and subject ID
+    chestACC_subfolder_path = os.path.join(get_public_anon_dataset_folder(), sw_id, chestACC_subfolder)
+    return chestACC_subfolder_path
+
+def get_wristband_subfolder(sw_id):
+    """Get the name of the wristband subfolder."""
+    # generate path from public anon dataset folder and subject ID
+    wristband_subfolder_path = os.path.join(get_public_anon_dataset_folder(), sw_id, wristband_subfolder)
+    return wristband_subfolder_path
 
 def get_plots_folder():
     """Get the path to the plots folder."""
