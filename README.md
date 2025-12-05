@@ -5,6 +5,7 @@ This repository contains code used in the [SAFER Wearables Study](https://peterh
 - [Data Curation](./src/safer_wearables/data_curation/): Contains scripts used to curate the SAFER Wearables Dataset.
 - [Data Processing](./src/safer_wearables/data_processing/): Contains scripts used to process the SAFER Wearables Dataset.
 - [Data Validation](./src/safer_wearables/data_validation/): Contains scripts used for data validation, _i.e._ to explore the contents of the SAFER Wearables Dataset.
+- [Data Visualisation](./src/safer_wearables/data_visualisation/): Contains scripts used to generate plots of data.
 - [Data Analysis](./src/safer_wearables/data_analysis/): Contains scripts used for data analysis.
 - [Examples](./src/safer_wearables/examples/): Contains example notebooks demonstrating how to access and process the SAFER Wearables Dataset.
 
