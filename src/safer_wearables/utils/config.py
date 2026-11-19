@@ -2,7 +2,6 @@ import os
 
 # Common configuration for SAFER Wearables project
 ROOT_FOLDER = '/Users/petercharlton/Library/CloudStorage/OneDrive-UniversityofCambridge/confidential_docs/safer_wearables/'
-ROOT_FOLDER = '/Users/petercharlton/Desktop/temp/safer_wearables_dataset/'
 
 # Filenames
 FILENAME_COMBINED_CSV = 'sw_combined.csv'
