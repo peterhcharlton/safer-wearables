@@ -32,13 +32,13 @@ for curr_comb_qualtrics_row = 1 : length(comb_qualtrics.studyID)
     subj_details = extract_subject_details(comb_qualtrics, curr_comb_qualtrics_row, link_key);
 
     %% Extract PulseOn OHR data
-    do_this = 0;
+    do_this = 1;
     if do_this
         extract_pulseon_ohr_data(subj_details, up);
     end
     
     %% Extract PulseOn Arr data (web)
-    do_this = 0;
+    do_this = 1;
     if do_this
         extract_pulseon_arr_web_data(subj_details, up);
     end
@@ -50,7 +50,7 @@ for curr_comb_qualtrics_row = 1 : length(comb_qualtrics.studyID)
     end
     
     %% Extract Bittium Faros data
-    do_this = 0;
+    do_this = 1;
     if do_this
         extract_bittium_faros_data(subj_details, up);
     end
@@ -450,7 +450,7 @@ else
     extract_from_raw_files = true;
 end
 
-%% Extract data from raw PulseOn ARR files (if required)
+%% Extract data from raw bittium files (if required)
 if extract_from_raw_files
     fprintf('\n   - Extracting PulseOn ARR data')
     extract_from_raw_pulseonarrsys_files(subj_details, matlab_filepath, up);
@@ -1212,7 +1212,7 @@ function output_pulseon_arrsys_files(matlab_filepath, sw_id, up)
 % - Generate folder outpaths
 device_signal_folder = 'wristmonitorACC';
 [public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);  % subject folders
-outpaths = {public_outpath, private_outpath};
+outpaths = {public_outpath};
 % - check whether either of these folders are empty
 public_files = dir([public_outpath, '*.hea']);
 private_files = dir([private_outpath, '*.hea']);
@@ -1241,7 +1241,7 @@ for sig_no = 1 : length(sigs)
     device_signal_folder = ['wristmonitor', upper(curr_sig)];
     [public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);  % subject folders
     if strcmp(curr_sig, 'acc')
-        outpaths = {public_outpath, private_outpath};
+        outpaths = {public_outpath};
     else
         outpaths = {private_outpath};
     end
@@ -1315,7 +1315,7 @@ for file_no = 1 : length(matching_files)
         % - Generate folder outpaths
         device_signal_folder = 'chestECG';
         [public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);  % subject folders
-        outpaths = {public_outpath, private_outpath};
+        outpaths = {public_outpath};
         % - extract ECG signal
         raw_ecg = extracted_data.chestpatch_ecg;
         fs = extracted_data.chestpatch_chars.ecg_fs;
@@ -1348,7 +1348,7 @@ for file_no = 1 : length(matching_files)
         % - Generate folder outpaths
         device_signal_folder = 'chestACC';
         [public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);  % subject folders
-        outpaths = {public_outpath, private_outpath};
+        outpaths = {public_outpath};
         % - extract ACC signals
         signal_matrix = [extracted_data.chestpatch_acc_x, ...
             extracted_data.chestpatch_acc_y, ...
@@ -1449,7 +1449,7 @@ for file_no = 1 : length(matching_files)
     % - Generate folder outpaths
     device_signal_folder = 'wristband';
     [public_outpath, private_outpath] = generate_outpaths(sw_id, device_signal_folder, up);  % subject folders
-    outpaths = {public_outpath, private_outpath};
+    outpaths = {public_outpath};
     % - save data to CSV
     for outpath = outpaths
         % change current directory to folder in which to save file
@@ -1753,10 +1753,13 @@ if ~sum(strcmp(device_signal_folder, {'wristband', 'wristmonitorIBI'}))
 end
 
 % make folders if required
-if ~exist(public_outpath, 'dir')
+if ~exist(public_outpath, 'dir') && ~strcmp(device_signal_folder, 'wristmonitorPPG')
     mkdir(public_outpath)
 end
-if ~exist(private_outpath, 'dir')
+if ~exist(private_outpath, 'dir') && ~strcmp(device_signal_folder, 'chestACC') ...
+         && ~strcmp(device_signal_folder, 'chestECG')  ...
+         && ~strcmp(device_signal_folder, 'wristband')  ...
+         && ~strcmp(device_signal_folder, 'wristmonitorACC')
     mkdir(private_outpath)
 end
 
