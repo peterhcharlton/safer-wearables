@@ -79,7 +79,7 @@ fprintf('\n - Setting up universal parameters')
 use_external_hd = true;
 if use_external_hd
     up.paths.raw.sw_transfers_folder = '/Volumes/T7/SAFER_Wearables_raw_data/';
-    up.curated.root_folder = '/Volumes/T7/SAFER_Wearables_anon_dataset2/';
+    up.curated.root_folder = '/Volumes/T7/SAFER_Wearables_anon_dataset3/';
 else
     up.curated.root_folder = '/Users/petercharlton/Library/CloudStorage/OneDrive-UniversityofCambridge/confidential_docs/safer_wearables/anon_dataset2/';
     up.paths.raw.sw_transfers_folder = '/Users/petercharlton/Library/CloudStorage/OneDrive-UniversityofCambridge/SAFER_wearables_transfers/';
@@ -450,7 +450,7 @@ else
     extract_from_raw_files = true;
 end
 
-%% Extract data from raw bittium files (if required)
+%% Extract data from raw PulseOn ARR files (if required)
 if extract_from_raw_files
     fprintf('\n   - Extracting PulseOn ARR data')
     extract_from_raw_pulseonarrsys_files(subj_details, matlab_filepath, up);
