@@ -14,6 +14,7 @@ FILENAME_LINKS = 'sw_links.csv'
 QUALTRICS_EXPORT_FOLDER = os.path.join(ROOT_FOLDER, 'qualtrics_exports')
 ANON_DATASET_FOLDER = os.path.join(ROOT_FOLDER, 'anon_dataset')
 PUBLIC_ANON_DATASET_FOLDER = os.path.join(ANON_DATASET_FOLDER, 'signals_public')
+PRIVATE_ANON_DATASET_FOLDER = os.path.join(ANON_DATASET_FOLDER, 'signals_private')
 PLOTS_FOLDER = os.path.join(ANON_DATASET_FOLDER, 'plots')
 
 # Derived file paths
@@ -29,6 +30,7 @@ chestACC_subfolder = 'chestACC'
 wristmonitorECG_subfolder = 'wristmonitorECG'
 wristmonitorACC_subfolder = 'wristmonitorACC'
 wristmonitorIBI_subfolder = 'wristmonitorIBI'
+wristmonitorPPG_subfolder = 'wristmonitorPPG'
 
 def get_combined_csv_path():
     """Get the full path to the combined CSV file."""
@@ -62,6 +64,10 @@ def get_public_anon_dataset_folder():
     """Get the path to the public anonymous dataset folder."""
     return PUBLIC_ANON_DATASET_FOLDER
 
+def get_private_anon_dataset_folder():
+    """Get the path to the private anonymous dataset folder."""
+    return PRIVATE_ANON_DATASET_FOLDER
+
 def get_wristmonitor_ecg_subfolder(sw_id):
     """Get the name of the wrist monitor ECG subfolder."""
     # generate path from public anon dataset folder and subject ID
@@ -73,6 +79,12 @@ def get_wristmonitor_acc_subfolder(sw_id):
     # generate path from public anon dataset folder and subject ID
     wristmonitorACC_subfolder_path = os.path.join(get_public_anon_dataset_folder(), wristmonitorACC_subfolder, sw_id)
     return wristmonitorACC_subfolder_path
+
+def get_wristmonitor_ppg_subfolder(sw_id):
+    """Get the name of the wrist monitor PPG subfolder."""
+    # generate path from public anon dataset folder and subject ID
+    wristmonitorPPG_subfolder_path = os.path.join(get_private_anon_dataset_folder(), wristmonitorPPG_subfolder, sw_id)
+    return wristmonitorPPG_subfolder_path
 
 def get_wristmonitor_ibi_subfolder(sw_id):
     """Get the name of the wrist monitor IBI subfolder."""
