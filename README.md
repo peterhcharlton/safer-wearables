@@ -1,3 +1,9 @@
+# Overview
+
+This readme provides details of:
+- [The SAFER Wearables Code](#safer-wearables-code)
+- [The SAFER Wearables Dataset](#safer-wearables-dataset)
+
 # SAFER Wearables Code
 
 This repository contains code used in the [SAFER Wearables Study](https://peterhcharlton.github.io/project/safer-wearables/):
