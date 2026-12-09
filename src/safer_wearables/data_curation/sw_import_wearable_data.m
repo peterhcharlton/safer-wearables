@@ -450,7 +450,7 @@ else
     extract_from_raw_files = true;
 end
 
-%% Extract data from raw bittium files (if required)
+%% Extract data from raw PulseOn files (if required)
 if extract_from_raw_files
     fprintf('\n   - Extracting PulseOn ARR data')
     extract_from_raw_pulseonarrsys_files(subj_details, matlab_filepath, up);
