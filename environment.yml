@@ -1,0 +1,21 @@
+name: safer-wearables
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  - python>=3.9
+  - pandas>=2.0.0
+  - numpy>=1.20.0
+  - matplotlib>=3.5.0
+  - scipy>=1.7.0
+  - seaborn>=0.11.0
+  - jupyter>=1.0.0
+  - ipywidgets>=7.6.0
+  - scikit-learn>=1.0.0
+  - statsmodels>=0.13.0
+  - pip
+  - pip:
+    - pingouin>=0.5.0
+    - neurokit2>=0.2.0
+    - wfdb>=4.0.0
+    - xarray>=2022.0.0
