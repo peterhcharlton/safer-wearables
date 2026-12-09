@@ -11,8 +11,6 @@ This repository contains code used in the [SAFER Wearables Study](https://peterh
 
 Further details of each of these are provided in the README files in each directory.
 
-The paths of data files are provided in the [config.py](./src/safer_wearables/utils/config.py) file.
-
 ## Quick Start for Dataset Users
 
 To get started with the SAFER Wearables Dataset examples:
@@ -68,3 +66,15 @@ Optional dependencies for advanced analysis:
 - neurokit2 ≥0.2.0
 - wfdb ≥4.0.0
 - xarray ≥2022.0.0
+
+# SAFER Wearables Dataset
+
+As well as the code stored in this repository, you will also need the SAFER Wearables Dataset.
+
+This is currently available to approved users via onedrive as follows:
+- [`signals_public`](https://universityofcambridgecloud-my.sharepoint.com/:f:/r/personal/pc657_cam_ac_uk/Documents/confidential_docs/safer_wearables/anon_dataset/signals_public?d=w9c2055eab88846df930eee4b05ada999&csf=1&web=1&e=dFKHW6): a folder containing the signal files and participant-level `sw_metadata.csv` file which will be made public
+- [`signals_private`](https://universityofcambridgecloud-my.sharepoint.com/:f:/r/personal/pc657_cam_ac_uk/Documents/confidential_docs/safer_wearables/anon_dataset/signals_private?d=we988e65f0a6242e3bdf333a1bf5d736d&csf=1&web=1&e=r7LWbJ): a folder containing the signal files which will not be made public, but which will be made available privately to approved users.
+
+Suggested workflow:
+- Download the data (or at least some of it - e.g. data for a few sample subjects, or data for the signal(s) you will work with).
+- Update the [`config.py`](./src/safer_wearables/utils/config.py) file with the paths of your downloaded data.
