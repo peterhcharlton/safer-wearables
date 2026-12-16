@@ -1,3 +1,18 @@
+"""Annotate ECG files from a dataset directory.
+
+Run from the repository root, replacing the example path with your dataset:
+    python3 src/safer_wearables/data_annotation/wristmonitorECG_annotator.py \
+        --base-dir "/path/to/public_dataset/wristmonitorECG"
+
+Optional mode and subject examples:
+    python3 src/safer_wearables/data_annotation/wristmonitorECG_annotator.py \
+        --base-dir "/path/to/public_dataset/wristmonitorECG" --mode review
+    python3 src/safer_wearables/data_annotation/wristmonitorECG_annotator.py \
+        --base-dir "/path/to/public_dataset/wristmonitorECG" \
+        --mode stats
+"""
+
+import argparse
 from pathlib import Path
 from matplotlib.patches import Patch, Polygon
 import matplotlib.pyplot as plt
@@ -6,15 +21,10 @@ import numpy as np
 import pandas as pd
 import wfdb
 
-base_dir = Path(
-    "/Users/petercharlton/Library/CloudStorage/OneDrive-UniversityofCambridge/"
-    "confidential_docs/safer_wearables/example_data/public_dataset/"
-    "wristmonitorECG"
-)
 ECG_FILE_PATTERN = "*_filt.hea"  # Pattern matching ECG header files within each subject folder
 FILTER_BAND = "40"  # "40" for 0.67 - 40 Hz, "15" for 0.67 - 15 Hz
 WINDOW_SEC = 10.0
-MODE = "stats"  # "annotate", "review", or "stats"
+MODE = "annotate"  # "annotate", "review", or "stats"
 SUBJECT = "all"  # "all" or a specific subject subfolder name, e.g. "sw_001"
 
 
@@ -437,14 +447,29 @@ def print_stats(subject_dirs: list[Path]) -> None:
 
 
 def main() -> None:
-    if MODE not in ("annotate", "review", "stats"):
-        raise ValueError(
-            f"Invalid MODE '{MODE}'. Expected 'annotate', 'review', or 'stats'."
-        )
+    parser = argparse.ArgumentParser(description="Annotate ECG files in a dataset.")
+    parser.add_argument(
+        "--base-dir",
+        type=Path,
+        required=True,
+        help="Dataset directory containing subject subfolders.",
+    )
+    parser.add_argument(
+        "--mode",
+        choices=("annotate", "review", "stats"),
+        default=MODE,
+        help="Operation to perform (default: %(default)s).",
+    )
+    parser.add_argument(
+        "--subject",
+        default=SUBJECT,
+        help="Subject subfolder to process, or 'all' (default: %(default)s).",
+    )
+    args = parser.parse_args()
 
-    subject_dirs = get_subject_dirs(base_dir, SUBJECT)
+    subject_dirs = get_subject_dirs(args.base_dir, args.subject)
 
-    if MODE == "stats":
+    if args.mode == "stats":
         print_stats(subject_dirs)
         return
 
@@ -463,7 +488,7 @@ def main() -> None:
             out_beats = Path(f"{record_path}_beats.csv")
             out_quality = Path(f"{record_path}_quality_low.csv")
 
-            if MODE == "annotate" and out_beats.exists() and out_quality.exists():
+            if args.mode == "annotate" and out_beats.exists() and out_quality.exists():
                 print(
                     f"Skipping {subj_dir.name}/{hea_path.name} (already annotated)"
                 )
@@ -478,7 +503,7 @@ def main() -> None:
             t = np.arange(len(sig)) / fs
             unit = rec.units[ch_idx] or ""
 
-            if MODE == "review":
+            if args.mode == "review":
                 init_beats, init_quality = load_existing_annotations(
                     out_beats=out_beats,
                     out_quality=out_quality,

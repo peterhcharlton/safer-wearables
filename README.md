@@ -31,20 +31,20 @@ git clone https://github.com/peterhcharlton/safer-wearables.git
 cd safer-wearables
 
 # Install the package with dependencies
-pip install -e .
+python3 -m pip install -e .
 
 # For advanced analysis features
-pip install -e ".[analysis]"
+python3 -m pip install -e ".[analysis]"
 ```
 
 **Option B: Create a virtual environment**
 ```bash
 # Create and activate virtual environment
-python -m venv safer-wearables-env
+python3 -m venv safer-wearables-env
 source safer-wearables-env/bin/activate  # On Windows: safer-wearables-env\Scripts\activate
 
 # Install dependencies
-pip install pandas numpy matplotlib scipy seaborn jupyter ipywidgets
+python -m pip install -r requirements.txt
 ```
 
 ### 2. Running Examples
@@ -58,7 +58,7 @@ jupyter notebook
 ### 3. Dependencies
 
 Core dependencies:
-- Python ≥3.9
+- Python ≥3.10
 - pandas ≥2.0.0
 - numpy ≥1.20.0
 - matplotlib ≥3.5.0
