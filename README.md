@@ -9,6 +9,7 @@ This readme provides details of:
 This repository contains code used in the [SAFER Wearables Study](https://peterhcharlton.github.io/project/safer-wearables/):
 - [Planning](./src/safer_wearables/planning/): Contains a notebook containing calculations used to plan and run the study.
 - [Data Curation](./src/safer_wearables/data_curation/): Contains scripts used to curate the SAFER Wearables Dataset.
+- [Data Annotation](./src/safer_wearables/data_annotation/): Contains scripts used to annotate the SAFER Wearables Dataset.
 - [Data Processing](./src/safer_wearables/data_processing/): Contains scripts used to process the SAFER Wearables Dataset.
 - [Data Validation](./src/safer_wearables/data_validation/): Contains scripts used for data validation, _i.e._ to explore the contents of the SAFER Wearables Dataset.
 - [Data Visualisation](./src/safer_wearables/data_visualisation/): Contains scripts used to generate plots of data.
@@ -30,20 +31,20 @@ git clone https://github.com/peterhcharlton/safer-wearables.git
 cd safer-wearables
 
 # Install the package with dependencies
-pip install -e .
+python3 -m pip install -e .
 
 # For advanced analysis features
-pip install -e ".[analysis]"
+python3 -m pip install -e ".[analysis]"
 ```
 
 **Option B: Create a virtual environment**
 ```bash
 # Create and activate virtual environment
-python -m venv safer-wearables-env
+python3 -m venv safer-wearables-env
 source safer-wearables-env/bin/activate  # On Windows: safer-wearables-env\Scripts\activate
 
 # Install dependencies
-pip install pandas numpy matplotlib scipy seaborn jupyter ipywidgets
+python -m pip install -r requirements.txt
 ```
 
 ### 2. Running Examples
@@ -57,7 +58,7 @@ jupyter notebook
 ### 3. Dependencies
 
 Core dependencies:
-- Python ≥3.9
+- Python ≥3.10
 - pandas ≥2.0.0
 - numpy ≥1.20.0
 - matplotlib ≥3.5.0
