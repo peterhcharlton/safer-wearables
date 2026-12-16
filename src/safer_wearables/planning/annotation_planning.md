@@ -30,10 +30,10 @@ Later, if we are able to time-align ECGs, we could also consider annotating:
 
 ## Step 1: Annotate Intermittent ECG Quality
 
-We have a python annotation tool here: [wristmonitorECG_annotator.py](../data_annotation/wristmonitorECG_annotator.py). This tool allows us to annotate periods of ECGs which are of low quality. We need to define what constitutes low quality, e.g.
+The task:
+* **to annotate periods of ECGs which are of low quality, defined as periods in which individual heart beats cannot be confidently discerned.**
 
-_Periods in which individual heart beats cannot be confidently discerned._
-
-
-
-There are 4,275 intermittent ECGs.
+There are 4,275 intermittent ECGs from approx 100 subjects. As a starting point:
+- A few of us try annotating the first 10 ECGs for each of the first five subjects (sw_001 to sw_005).
+- We compare our annotations to see how consistent we are.
+- We check that the annotations are being saved correctly, and are robust to changes in the dataset (e.g. ECG filtering doesn't introduce problems, changes in each participant's start time of the study).

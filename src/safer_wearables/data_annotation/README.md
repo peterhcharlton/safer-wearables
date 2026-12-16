@@ -8,6 +8,8 @@ Planning for data annotation is documented in [annotation_planning.md](../planni
 
 ### Intermittent ECG quality
 
+We will use the python annotation tool here: [wristmonitorECG_annotator.py](../data_annotation/wristmonitorECG_annotator.py). This tool allows us to annotate periods of ECGs which are of low quality by holding shift, clicking, and dragging to select a region of the ECG. The tool will then save the annotation to a file in the same directory as the ECG.
+
 To setup:
 * You will need the dataset - see [here](../../../README.md#safer-wearables-dataset) for details.
 * If you don't have one, install a code editor, e.g. VSCode.
